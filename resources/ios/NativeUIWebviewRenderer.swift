@@ -5,14 +5,14 @@ import UIKit
 /// Locked-down WKWebView primitive.
 ///
 /// Defaults are paranoid by design: JS off, no DOM storage, no link previews,
-/// no JS bridge to the host, no back/forward swipe, no new windows, no
+/// no JS bridge to the host, no back/forward swipe, no extra windows, no
 /// mixed content, non-persistent data store, media requires a user gesture.
 /// Hosts opt back into individual capabilities via attributes
-/// (`javascript`, `dom-storage`, `new-windows`) on the Blade tag.
+/// (`javascript`, `dom-storage`) on the Blade tag.
 ///
 /// Top-frame navigations fire `on_navigated(url)` once committed. External
 /// schemes (mailto, tel, sms, …) are denied. target=_blank / window.open()
-/// attempts are denied unless `new-windows="same-view"` loads them here.
+/// load in this same view, as on Android.
 ///
 /// Two mode attributes change the posture entirely:
 /// - `php` — swaps the sandbox for the app's own enriched Laravel webview
@@ -303,7 +303,6 @@ private struct WebViewContainer: UIViewRepresentable {
         webView.isOpaque = false
         webView.scrollView.bounces = true
 
-        context.coordinator.opensNewWindowsInPlace = node.props.getString("new_windows") == "same-view"
         loadContent(into: webView)
         context.coordinator.attach(webView)
         return webView
@@ -317,7 +316,6 @@ private struct WebViewContainer: UIViewRepresentable {
         }
         context.coordinator.navigatedCallbackId = node.props.getCallbackId("on_navigated")
         context.coordinator.nodeId = node.id
-        context.coordinator.opensNewWindowsInPlace = node.props.getString("new_windows") == "same-view"
     }
 
     private func contentSignature() -> String {
@@ -346,7 +344,6 @@ private struct WebViewContainer: UIViewRepresentable {
         var navigatedCallbackId: Int
         var nodeId: Int
         var lastContentSignature: String = ""
-        var opensNewWindowsInPlace = false
         weak var webView: WKWebView?
 
         init(navigatedCallbackId: Int, nodeId: Int) {
@@ -413,13 +410,11 @@ private struct WebViewContainer: UIViewRepresentable {
             for navigationAction: WKNavigationAction,
             windowFeatures: WKWindowFeatures
         ) -> WKWebView? {
-            // target=_blank / window.open() → silently denied by default.
-            // Returning nil drops the request rather than escalating
-            // out of the embedded view. With new-windows="same-view" the
-            // request loads in this view instead (top frame, so the
-            // navigation policy and @navigated still apply).
-            if opensNewWindowsInPlace,
-               navigationAction.targetFrame == nil,
+            // target=_blank / window.open() → loaded in this view, as on
+            // Android, never in a second web view (returning nil creates
+            // none). It is a top-frame load, so the navigation policy and
+            // @navigated still apply; other schemes stay denied.
+            if navigationAction.targetFrame == nil,
                let url = navigationAction.request.url,
                isLoadableScheme(url.scheme) {
                 webView.load(navigationAction.request)

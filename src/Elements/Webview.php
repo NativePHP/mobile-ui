@@ -34,7 +34,8 @@ class Webview extends Element
         }
 
         // Opt-in toggles. Default posture is locked down — JS off, no DOM
-        // storage, no file access, no new windows. Hosts that need richer
+        // storage, no file access, no extra windows (target="_blank" and
+        // window.open() load in this view). Hosts that need richer
         // behavior have to ask for it explicitly.
         if (isset($attrs['javascript']) || isset($attrs['js'])) {
             $this->webviewProps['javascript'] = filter_var(
@@ -48,12 +49,6 @@ class Webview extends Element
                 $attrs['dom-storage'] ?? $attrs['domStorage'],
                 FILTER_VALIDATE_BOOLEAN
             );
-        }
-
-        // New windows (target="_blank" links, window.open()) are dropped by
-        // default. `new-windows="same-view"` loads them in this view instead.
-        if (isset($attrs['new-windows']) || isset($attrs['newWindows'])) {
-            $this->webviewProps['new_windows'] = (string) ($attrs['new-windows'] ?? $attrs['newWindows']);
         }
 
         if (isset($attrs['fullscreen'])) {

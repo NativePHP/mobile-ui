@@ -36,13 +36,14 @@ import com.nativephp.mobile.ui.nativerender.NativeUINode
  * Locked-down WebView primitive.
  *
  * Defaults are paranoid by design: JS off, no DOM storage, no file access,
- * no JS bridge to the host, no new windows, mixed content blocked, cookies
+ * no JS bridge to the host, no extra windows, mixed content blocked, cookies
  * non-persistent (cleared on attach). Hosts opt back into individual
  * capabilities via attributes (`javascript`, `dom-storage`) on the Blade
  * tag.
  *
  * Top-frame navigations fire `on_navigated(url)` once committed. External
- * schemes (mailto, tel, intent, …) and target=_blank attempts are denied.
+ * schemes (mailto, tel, intent, …) are denied. target=_blank / window.open()
+ * load in this same view (multiple windows are off), as on iOS.
  *
  * The `php` attribute swaps the sandbox for the app's own enriched Laravel
  * webview (see [PhpWebView]): pages served per-request by the embedded PHP
@@ -476,8 +477,9 @@ private class NoPopupChromeClient : WebChromeClient() {
         isUserGesture: Boolean,
         resultMsg: android.os.Message?
     ): Boolean {
-        // target=_blank / window.open() → denied. Returning false drops
-        // the new-window request silently.
+        // Not reached while setSupportMultipleWindows(false): WebView then
+        // loads target=_blank / window.open() in this view itself. Kept as a
+        // guard so a second window is never created.
         return false
     }
 }
