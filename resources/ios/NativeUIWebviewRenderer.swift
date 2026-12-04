@@ -5,13 +5,14 @@ import UIKit
 /// Locked-down WKWebView primitive.
 ///
 /// Defaults are paranoid by design: JS off, no DOM storage, no link previews,
-/// no JS bridge to the host, no back/forward swipe, no new windows, no
+/// no JS bridge to the host, no back/forward swipe, no extra windows, no
 /// mixed content, non-persistent data store, media requires a user gesture.
 /// Hosts opt back into individual capabilities via attributes
 /// (`javascript`, `dom-storage`) on the Blade tag.
 ///
 /// Top-frame navigations fire `on_navigated(url)` once committed. External
-/// schemes (mailto, tel, sms, …) and target=_blank attempts are denied.
+/// schemes (mailto, tel, sms, …) are denied. target=_blank / window.open()
+/// load in this same view, as on Android.
 ///
 /// Two mode attributes change the posture entirely:
 /// - `php` — swaps the sandbox for the app's own enriched Laravel webview
@@ -409,9 +410,15 @@ private struct WebViewContainer: UIViewRepresentable {
             for navigationAction: WKNavigationAction,
             windowFeatures: WKWindowFeatures
         ) -> WKWebView? {
-            // target=_blank / window.open() → silently denied.
-            // Returning nil drops the request rather than escalating
-            // out of the embedded view.
+            // target=_blank / window.open() → loaded in this view, as on
+            // Android, never in a second web view (returning nil creates
+            // none). It is a top-frame load, so the navigation policy and
+            // @navigated still apply; other schemes stay denied.
+            if navigationAction.targetFrame == nil,
+               let url = navigationAction.request.url,
+               isLoadableScheme(url.scheme) {
+                webView.load(navigationAction.request)
+            }
             return nil
         }
     }

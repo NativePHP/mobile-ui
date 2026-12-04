@@ -34,7 +34,8 @@ class Webview extends Element
         }
 
         // Opt-in toggles. Default posture is locked down — JS off, no DOM
-        // storage, no file access, no new windows. Hosts that need richer
+        // storage, no file access, no extra windows (target="_blank" and
+        // window.open() load in this view). Hosts that need richer
         // behavior have to ask for it explicitly.
         if (isset($attrs['javascript']) || isset($attrs['js'])) {
             $this->webviewProps['javascript'] = filter_var(
