@@ -62,11 +62,6 @@ data class NativeUITokens(
     val inputFill:        Color,
     val onInput:          Color?,
 
-    // The track of a switch that is on. NULL when undeclared, and the switch
-    // then keeps `primary`, as before the token existed. iOS always draws its
-    // switch's knob white, so an app whose `primary` is white (a dark theme,
-    // say) needs this token there; Android reads it too, so one theme gives
-    // the same switch on both platforms.
     val toggle:           Color?,
 
     // Radii

@@ -1,14 +1,12 @@
 <?php
 
-/**
- * A switch that is on draws its track in the optional `toggle` theme token,
- * and in `primary` when the app does not declare it.
- */
-it('tints the iOS switch with toggle, falling back to primary', function () {
+it('tints the iOS switch with toggle, then primary, then the iOS default when primary hides the knob', function () {
     $renderer = file_get_contents(dirname(__DIR__).'/resources/ios/NativeUIToggleRenderer.swift');
     $theme = file_get_contents(dirname(__DIR__).'/resources/ios/NativeUITheme.swift');
 
-    expect($renderer)->toContain('.tint(theme.toggle ?? theme.primary)');
+    expect($renderer)
+        ->toContain('.tint(theme.toggle ?? (hidesKnob(theme.primary) ? nil : theme.primary))')
+        ->toContain('return contrastWithWhiteKnob < 1.3');
     expect($theme)
         ->toMatch('/let toggle: Color\?/')
         ->toMatch('/toggle:\s+nil,/')

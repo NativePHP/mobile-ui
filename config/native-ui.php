@@ -85,10 +85,9 @@ return [
 
             // Track of a switch (`<native:toggle>`) that is on. Unset on
             // purpose, and unset means `primary`. iOS always draws the knob
-            // white, so a white or very light `primary` (common in a `dark`
-            // block) turns a switch that is on into a white bar with no
-            // knob. Declare it to give the switch a color of its own, on
-            // iOS and Android:
+            // white, so when `primary` is too light to show it (common in a
+            // `dark` block), iOS uses its own green instead. Declare it to
+            // give the switch a color of its own, on iOS and Android:
             //
             //   'toggle' => '#22C55E',
 
