@@ -83,6 +83,14 @@ return [
             // The label and supporting text sit outside the box and keep
             // taking their color from the surface behind it.
 
+            // Track of a switch (`<native:toggle>`) that is on. Unset on
+            // purpose, and unset means `primary`. iOS always draws the knob
+            // white, so when `primary` is too light to show it (common in a
+            // `dark` block), iOS uses its own green instead. Declare it to
+            // give the switch a color of its own, on iOS and Android:
+            //
+            //   'toggle' => '#22C55E',
+
             // Outline = neutral borders (text fields, dividers, cards).
             // outline-variant = softer edges: hairline dividers, card seams.
             'outline' => '#CBD5E1',

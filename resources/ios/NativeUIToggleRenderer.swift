@@ -27,7 +27,7 @@ struct NativeUIToggleRenderer: View {
         let a11yHint    = p.getString("a11y_hint")
 
         Toggle(label, isOn: $isOn)
-            .tint(theme.primary)
+            .tint(theme.toggle ?? (hidesKnob(theme.primary) ? nil : theme.primary))
             .disabled(disabled)
             .onAppear {
                 if !initialized {
@@ -53,6 +53,17 @@ struct NativeUIToggleRenderer: View {
             .modifier(A11yLabelModifier(label: a11yLabel))
             .modifier(A11yHintModifier(hint: a11yHint))
     }
+}
+
+/// iOS always draws the switch's knob white. `.tint(nil)` then gives the
+/// system's own green, even under a parent tint.
+private func hidesKnob(_ track: Color) -> Bool {
+    var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+    UIColor(track).getRed(&red, green: &green, blue: &blue, alpha: nil)
+    let linear = { (c: CGFloat) in c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+    let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    let contrastWithWhiteKnob = (1 + 0.05) / (luminance + 0.05)
+    return contrastWithWhiteKnob < 1.3
 }
 
 // MARK: - Accessibility modifiers (conditional)
