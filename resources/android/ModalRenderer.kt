@@ -55,7 +55,8 @@ import kotlinx.coroutines.launch
  * Theme-sourced background (Model 3). A header row with a close icon
  * renders when `dismissible` is true — tapping it fires `@dismiss`, which
  * typically flips the bound property so the modal closes on the next
- * re-render.
+ * re-render. `close_button` false leaves that row out, for content that
+ * draws its own top bar, and back still fires `@dismiss`.
  *
  * With `transition="fade"`, or a morph, it fades in over the screen and
  * out again instead (see FadingModal).
@@ -248,10 +249,10 @@ object ModalRenderer {
         setFlight(null)
     }
 
-    /** What a modal draws: the close row when it's dismissible, then its children. */
+    /** What a modal draws: the close row when it's dismissible and wants one, then its children. */
     @Composable
     private fun ModalContent(node: NativeUINode, children: List<NativeUINode>, close: () -> Unit) {
-        val dismissible = node.props.getBool("dismissible", true)
+        val closeButton = node.props.getBool("dismissible", true) && node.props.getBool("close_button", true)
         val a11yLabel = node.props.getString("a11y_label")
         val theme = if (isSystemInDarkTheme()) NativeUITheme.dark else NativeUITheme.light
 
@@ -262,7 +263,7 @@ object ModalRenderer {
 
         Box(modifier = dialogModifier) {
             Column(modifier = Modifier.fillMaxSize()) {
-                if (dismissible) {
+                if (closeButton) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
