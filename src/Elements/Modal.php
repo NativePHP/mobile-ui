@@ -11,7 +11,9 @@ use Native\Mobile\Edge\Element;
  * Visibility is driven by the `visible` prop. PHP keeps that state and
  * toggles it via a callback, typically bound through `native:model` or a
  * dedicated `@dismiss` action. `dismissible` controls whether tapping the
- * backdrop or the close button fires `@dismiss`.
+ * backdrop or the close button fires `@dismiss`. `close-button="false"`
+ * leaves out the built-in close button while keeping the other ways out,
+ * such as Android's back, for a modal that draws its own top bar.
  *
  * It slides up from the bottom, or with `transition="fade"` fades in over
  * the screen and out again. A faded modal keeps drawing what it last
@@ -56,6 +58,9 @@ class Modal extends Element
         if (isset($attrs['dismissible']) || isset($attrs['dismissable'])) {
             $this->dismissible((bool) ($attrs['dismissible'] ?? $attrs['dismissable']));
         }
+        if (isset($attrs['close-button'])) {
+            $this->closeButton((bool) $attrs['close-button']);
+        }
         if (isset($attrs['transition'])) {
             $this->transition((string) $attrs['transition']);
         }
@@ -78,6 +83,14 @@ class Modal extends Element
     public function dismissible(bool $value = true): static
     {
         $this->modalProps['dismissible'] = $value;
+
+        return $this;
+    }
+
+    /** Whether to draw the built-in close button; the modal stays dismissible without it. */
+    public function closeButton(bool $value = true): static
+    {
+        $this->modalProps['close_button'] = $value;
 
         return $this;
     }
