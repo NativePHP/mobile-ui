@@ -41,6 +41,10 @@ struct NativeUITextRenderer: View {
         // 0 = no colour set: `.primary`, for the fill, the decorations and
         // the outline alike.
         let textColor: Color = color == 0 ? .primary : Color(argb: color)
+        let lightDecoArgb = p.getColor("decoration_color", default: 0)
+        let darkDecoArgb  = p.getColor("dark_decoration_color", default: 0)
+        let decoColorInt: Int = (colorScheme == .dark && darkDecoArgb != 0) ? darkDecoArgb : lightDecoArgb
+        let decorationColor: Color = decoColorInt == 0 ? textColor : Color(argb: decoColorInt)
         let textAlign = resolveTextAlign(p.getInt("text_align"))
         let maxLines = p.getInt("max_lines")
         let minScale = CGFloat(p.getFloat("min_scale", default: 1))
@@ -68,8 +72,8 @@ struct NativeUITextRenderer: View {
                 if isItalic { t = t.italic() }
                 // In the text colour explicitly, because outlined text (below)
                 // draws its glyphs see-through.
-                if isUnderline { t = t.underline(color: textColor) }
-                if isStrikethrough { t = t.strikethrough(color: textColor) }
+                if isUnderline { t = t.underline(color: decorationColor) }
+                if isStrikethrough { t = t.strikethrough(color: decorationColor) }
                 if letterSpacingEm != 0, #available(iOS 16.0, *) {
                     t = t.kerning(CGFloat(letterSpacingEm) * CGFloat(fontSize))
                 }
@@ -266,8 +270,14 @@ struct NativeUITextRenderer: View {
                     // stroke, so the background chip, underline and
                     // strikethrough stay solid, as on Android.
                     run.foregroundColor = Color.clear
-                    if p.getInt("underline") == 1 { run.underlineStyle = Text.LineStyle(color: fgColor) }
-                    if p.getInt("line_through") == 1 { run.strikethroughStyle = Text.LineStyle(color: fgColor) }
+                    
+                    let lightDeco = p.getColor("decoration_color", default: 0)
+                    let darkDeco  = p.getColor("dark_decoration_color", default: 0)
+                    let decoInt   = (colorScheme == .dark && darkDeco != 0) ? darkDeco : lightDeco
+                    let decoColor: Color = decoInt == 0 ? fgColor : Color(argb: decoInt)
+
+                    if p.getInt("underline") == 1 { run.underlineStyle = Text.LineStyle(color: decoColor) }
+                    if p.getInt("line_through") == 1 { run.strikethroughStyle = Text.LineStyle(color: decoColor) }
                 }
 
                 let outline = NUITextOutline(
@@ -341,9 +351,17 @@ struct NativeUITextRenderer: View {
         // iOS 16+, same tier as the leaf path's kerning guard. On iOS 15 an
         // inline run simply renders without the decoration.
         if #available(iOS 16.0, *) {
-            if node.props.getInt("underline") == 1 { run.underlineStyle = .single }
-            if node.props.getInt("line_through") == 1 { run.strikethroughStyle = .single }
+            let lightDeco = node.props.getColor("decoration_color", default: 0)
+            let darkDeco  = node.props.getColor("dark_decoration_color", default: 0)
+            let decoInt   = (colorScheme == .dark && darkDeco != 0) ? darkDeco : lightDeco
+            let lineStyle: Text.LineStyle = decoInt != 0
+                ? Text.LineStyle(pattern: .solid, color: Color(argb: decoInt))
+                : .single
+
+            if node.props.getInt("underline") == 1 { run.underlineStyle = lineStyle }
+            if node.props.getInt("line_through") == 1 { run.strikethroughStyle = lineStyle }
         }
+
         if ctx.letterSpacingEm != 0 { run.kern = CGFloat(ctx.letterSpacingEm) * CGFloat(ctx.fontSize) }
 
         // A pressable run rides a custom-scheme link that composedBody's

@@ -4,8 +4,14 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import android.content.Context
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -13,6 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.withLink
@@ -60,7 +67,6 @@ object TextRenderer {
         val fontFamily = customFamily
             ?: resolveFontFamily(p.getInt("font_family"))
             ?: nuiThemeDefaultFontFamily(LocalContext.current)
-        val textDecoration = resolveDecoration(p.getInt("underline"), p.getInt("line_through"))
         val letterSpacingEm = p.getFloat("letter_spacing", 0f)
         val outlineWidth = p.getFloat("text_outline", 0f)
         val density = LocalDensity.current.density
@@ -77,9 +83,43 @@ object TextRenderer {
         // on dark surfaces — the same defect the iOS renderer had.
         val textArgb = if (darkColor != 0) darkColor else p.getColor("color", 0)
         val theme = if (isDark) NativeUITheme.dark else NativeUITheme.light
+
+        val isUnderline = p.getInt("underline") == 1
+        val isLineThrough = p.getInt("line_through") == 1
+        val darkDeco = if (isDark) p.getColor("dark_decoration_color", 0) else 0
+        val decoArgb = if (darkDeco != 0) darkDeco else p.getColor("decoration_color", 0)
+        val hasCustomDecoColor = decoArgb != 0 && (isUnderline || isLineThrough)
+
+        val textDecoration = resolveDecoration(
+            underline = if (hasCustomDecoColor) 0 else p.getInt("underline"),
+            lineThrough = if (hasCustomDecoColor) 0 else p.getInt("line_through"),
+        )
+
+        var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+
         Text(
             text = text,
-            modifier = modifier,
+            modifier = modifier.drawWithContent {
+                drawContent()
+                val layout = layoutResult
+                if (hasCustomDecoColor && layout != null) {
+                    val decoColor = argbToComposeColor(decoArgb)
+                    val strokeWidth = 1.25f * density
+                    for (line in 0 until layout.lineCount) {
+                        val left = layout.getLineLeft(line)
+                        val right = layout.getLineRight(line)
+                        if (isUnderline) {
+                            val y = layout.getLineBottom(line) - (strokeWidth * 1.5f)
+                            drawLine(decoColor, Offset(left, y), Offset(right, y), strokeWidth)
+                        }
+                        if (isLineThrough) {
+                            val y = (layout.getLineTop(line) + layout.getLineBottom(line)) / 2f
+                            drawLine(decoColor, Offset(left, y), Offset(right, y), strokeWidth)
+                        }
+                    }
+                }
+            },
+            onTextLayout = { layoutResult = it },
             color = if (textArgb != 0) argbToComposeColor(textArgb) else theme.onSurface,
             // `min-scale`: text too wide for its lines shrinks, down to this
             // share of its size, before it truncates. It takes over from
@@ -129,11 +169,46 @@ object TextRenderer {
             appendTextRuns(node, RunCtx.Root, isDark, ctx, density)
         }
 
+        var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+
         // runs without a colour inherit this.
         val theme = if (isDark) NativeUITheme.dark else NativeUITheme.light
         Text(
             text = annotated,
-            modifier = modifier,
+            modifier = modifier.drawWithContent {
+                drawContent()
+                val layout = layoutResult ?: return@drawWithContent
+                val strokeWidth = 1.25f * density
+
+                annotated.getStringAnnotations(tag = "nui-deco", start = 0, end = annotated.length).forEach { range ->
+                    val parts = range.item.split("|")
+                    val decoColor = argbToComposeColor(parts[0].toInt())
+                    val underline = parts[1].toBoolean()
+                    val lineThrough = parts[2].toBoolean()
+
+                    val startLine = layout.getLineForOffset(range.start)
+                    val endLine = layout.getLineForOffset((range.end - 1).coerceAtLeast(range.start))
+
+                    for (line in startLine..endLine) {
+                        val segStart = maxOf(range.start, layout.getLineStart(line))
+                        val segEnd = minOf(range.end, layout.getLineEnd(line, visibleEnd = true))
+                        if (segStart >= segEnd) continue
+
+                        val left = layout.getHorizontalPosition(segStart, usePrimaryDirection = true)
+                        val right = layout.getHorizontalPosition(segEnd, usePrimaryDirection = true)
+
+                        if (underline) {
+                            val y = layout.getLineBottom(line) - (strokeWidth * 1.5f)
+                            drawLine(decoColor, Offset(left, y), Offset(right, y), strokeWidth)
+                        }
+                        if (lineThrough) {
+                            val y = (layout.getLineTop(line) + layout.getLineBottom(line)) / 2f
+                            drawLine(decoColor, Offset(left, y), Offset(right, y), strokeWidth)
+                        }
+                    }
+                }
+            },
+            onTextLayout = { layoutResult = it },
             color = theme.onSurface,
             textAlign = resolveTextAlign(p.getInt("text_align")),
             maxLines = if (maxLines > 0) maxLines else Int.MAX_VALUE,
@@ -214,6 +289,17 @@ private fun AnnotatedString.Builder.appendTextRuns(node: NativeUINode, inherited
         val darkBg = if (isDark) p.getColor("dark_bg_color", 0) else 0
         val effectiveBg = if (darkBg != 0) darkBg else bgArgb
 
+        val isUnderline = p.getInt("underline") == 1
+        val isLineThrough = p.getInt("line_through") == 1
+        val darkDeco = if (isDark) p.getColor("dark_decoration_color", 0) else 0
+        val decoArgb = if (darkDeco != 0) darkDeco else p.getColor("decoration_color", 0)
+        val hasCustomDecoColor = decoArgb != 0 && (isUnderline || isLineThrough)
+
+        val effectiveDeco = resolveDecoration(
+            underline = if (hasCustomDecoColor) 0 else p.getInt("underline"),
+            lineThrough = if (hasCustomDecoColor) 0 else p.getInt("line_through"),
+        )
+
         val span = SpanStyle(
             color = if (fg != 0) argbToComposeColor(fg) else Color.Unspecified,
             fontSize = ctx.fontSize.sp,
@@ -223,18 +309,20 @@ private fun AnnotatedString.Builder.appendTextRuns(node: NativeUINode, inherited
                 ?: resolveFontFamily(ctx.fontFamilyInt)
                 ?: nuiThemeDefaultFontFamily(context),
             letterSpacing = if (ctx.letterSpacingEm != 0f) ctx.letterSpacingEm.em else TextUnit.Unspecified,
-            textDecoration = resolveDecoration(p.getInt("underline"), p.getInt("line_through")),
+            textDecoration = effectiveDeco,
             background = if (effectiveBg != 0) argbToComposeColor(effectiveBg) else Color.Unspecified,
             // `text-outline`: the glyphs' outline alone, in the run's colour.
             drawStyle = if (ctx.outlineWidth > 0f) Stroke(width = ctx.outlineWidth * density) else null,
         )
+
+        val start = length
         if (ctx.pressCallbackId != 0) {
             // One Clickable per emitted span keeps annotation ranges flat
             // for Compose hit-testing, even when pressable runs nest.
             // Null link styles underline the range like a hyperlink,
             // so the span's own decoration rides along instead.
             val linkStyles = TextLinkStyles(
-                style = SpanStyle(textDecoration = resolveDecoration(p.getInt("underline"), p.getInt("line_through")) ?: TextDecoration.None)
+                style = SpanStyle(textDecoration = effectiveDeco ?: TextDecoration.None)
             )
             val cb = ctx.pressCallbackId
             val target = ctx.pressNodeId
@@ -250,6 +338,16 @@ private fun AnnotatedString.Builder.appendTextRuns(node: NativeUINode, inherited
             }
         } else {
             withStyle(span) { append(ownText) }
+        }
+        val end = length
+
+        if (hasCustomDecoColor) {
+            addStringAnnotation(
+                tag = "nui-deco",
+                annotation = "$decoArgb|$isUnderline|$isLineThrough",
+                start = start,
+                end = end,
+            )
         }
     }
 
