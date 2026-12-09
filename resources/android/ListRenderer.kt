@@ -74,10 +74,23 @@ object ListRenderer {
         val visibleRangeStep = node.props.getInt("visible_range_step", 10).coerceAtLeast(1)
         val onScrollEndCb = node.props.getCallbackId("on_scroll_end")
 
-        val scrollState = rememberLazyListState()
         // Set when this list is a page of a pager with a header, which the
         // list draws above its rows (see PagerHeader).
         val pagerHeader = if (horizontal) null else LocalPagerHeader.current
+
+        // The row's place among the lazy items depends on whether section
+        // headers become items, so this follows the layout's grouped rule.
+        val autoScrollTo = node.props.getInt("auto_scroll_to", -1)
+        val grouped = node.children.any { it.type == "list_section" } && !node.props.getBool("plain")
+        val itemIndex = remember(node, autoScrollTo, pagerHeader) {
+            lazyItemIndexOfRow(node.children, autoScrollTo, horizontal, grouped, pagerHeader) ?: -1
+        }
+        // A list that opens with its requested row already there starts AT
+        // that row, in its first frame, instead of drawing the top and jumping
+        // a frame later. A morph back into the list measures its shared
+        // elements in that first frame. Saved state still wins: a list coming
+        // back to a screen sits where it was left.
+        val scrollState = rememberLazyListState(initialFirstVisibleItemIndex = itemIndex.coerceAtLeast(0))
         // Rows are measured while the list reports its visible range: that's
         // what a list putting placeholders in rows' places goes by.
         val rowHeights = remember { ListRowHeights() }
@@ -162,13 +175,6 @@ object ListRenderer {
             }
         }
 
-        // The row's place among the lazy items depends on whether section
-        // headers become items, so this follows the layout's grouped rule.
-        val autoScrollTo = node.props.getInt("auto_scroll_to", -1)
-        val grouped = node.children.any { it.type == "list_section" } && !node.props.getBool("plain")
-        val itemIndex = remember(node, autoScrollTo, pagerHeader) {
-            lazyItemIndexOfRow(node.children, autoScrollTo, horizontal, grouped, pagerHeader) ?: -1
-        }
         ListAutoScrollEffect(autoScrollTo, itemIndex, scrollState)
 
         val keyboardController = LocalSoftwareKeyboardController.current
