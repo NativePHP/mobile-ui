@@ -45,6 +45,10 @@ class ButtonGroup extends Element
         if (! empty($attrs['disabled'])) {
             $this->disabled();
         }
+        $check = $attrs['android-check'] ?? $attrs['androidCheck'] ?? null;
+        if ($check !== null) {
+            $this->androidCheck(filter_var($check, FILTER_VALIDATE_BOOLEAN));
+        }
 
         $this->applyA11yAttributes($attrs);
 
@@ -71,6 +75,14 @@ class ButtonGroup extends Element
     public function disabled(bool $value = true): static
     {
         $this->buttonGroupProps['disabled'] = $value;
+
+        return $this;
+    }
+
+    /** Android only: `false` drops Material's check before the selected label, which iOS never draws. */
+    public function androidCheck(bool $value = true): static
+    {
+        $this->buttonGroupProps['android_check'] = $value;
 
         return $this;
     }

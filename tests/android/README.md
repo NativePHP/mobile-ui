@@ -120,6 +120,11 @@ value, without `clearable` or on a disabled picker.
 beside ones showing a placeholder, and checks the value has the placeholder's
 size, letter spacing and line height.
 
+`ButtonGroupCheckTest` draws a button group and checks Material's check
+pushes the selected label off its segment's centre, and that with
+`android_check` false every label stays centred, also after a tap moves the
+selection.
+
 `AnimateLayoutColumnTest` reorders the children of a column with
 `animate-layout` (core's `FlexContainer`) and checks a child passes through
 the places between its old and new spot before it lands, and that without
