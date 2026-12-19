@@ -118,34 +118,51 @@ struct NativeUIDividerRenderer: View {
     }
 }
 
+/// A shape's fill: `dark:bg-*` (and a `bg-theme-*` token's dark value),
+/// sent as `dark_bg_color`, replaces `bg-*` in dark mode, as in core's
+/// NodeStyleModifier.
+private func shapeFill(_ node: NativeUINode, dark: Bool) -> Color {
+    let darkBg = dark ? node.props.getColor("dark_bg_color", default: 0) : 0
+    let argb = darkBg != 0 ? darkBg : (node.style?.bgColor ?? 0)
+    return argb != 0 ? Color(argb: argb) : Color.clear
+}
+
 struct NativeUIRectRenderer: View {
     let node: NativeUINode
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         // Shape primitive — renders as a filled rectangle using node.style.bgColor.
         // Border radius / stroke come from NodeStyleModifier above, so this only
         // paints the fill. `.fill(.clear)` (previous behavior) produced an
         // invisible shape.
-        let fillArgb = node.style?.bgColor ?? 0
-        let fill = fillArgb != 0 ? Color(argb: fillArgb) : Color.clear
-        Rectangle().fill(fill)
+        Rectangle().fill(shapeFill(node, dark: colorScheme == .dark))
     }
 }
 
 struct NativeUICircleRenderer: View {
     let node: NativeUINode
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        let fillArgb = node.style?.bgColor ?? 0
-        let fill = fillArgb != 0 ? Color(argb: fillArgb) : Color.clear
-        Circle().fill(fill)
+        Circle().fill(shapeFill(node, dark: colorScheme == .dark))
     }
 }
 
 struct NativeUILineRenderer: View {
     let node: NativeUINode
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        let borderArgb = node.style?.borderColor ?? 0
+        // `dark:border-*` (and a `border-theme-*` token's dark value) replaces
+        // the stroke colour in dark mode.
+        let darkBorder = colorScheme == .dark ? node.props.getColor("dark_border_color", default: 0) : 0
+        let borderArgb = darkBorder != 0 ? darkBorder : (node.style?.borderColor ?? 0)
         let color: Color = borderArgb != 0 ? Color(argb: borderArgb) : Color(uiColor: .separator)
-        let width = CGFloat(node.style?.borderWidth ?? 1)
+        // PHP sends a `border-*` colour without a width (only `border-theme-*`
+        // implies 1), which packs as 0. A line with no width is 1pt.
+        let authoredWidth = CGFloat(node.style?.borderWidth ?? 0)
+        let width = authoredWidth > 0 ? authoredWidth : 1
         Path { path in
             path.move(to: .zero)
             path.addLine(to: CGPoint(x: 100, y: 0))
@@ -243,7 +260,10 @@ struct NativeUIImageRenderer: View {
     private func tinted(_ image: Image, fit: ImageFit, tintArgb: Int, cornerRadius: CGFloat, ref: String) -> some View {
         let styled = Group {
             if tintArgb != 0 {
-                sized(image, fit: fit).foregroundStyle(Color(argb: tintArgb))
+                // `foregroundStyle` only colours a template image: drawn as
+                // one, the tint fills the image's shape and keeps its alpha,
+                // as Android's `ColorFilter.tint` (SrcIn) does.
+                sized(image.renderingMode(.template), fit: fit).foregroundStyle(Color(argb: tintArgb))
             } else {
                 sized(image, fit: fit)
             }

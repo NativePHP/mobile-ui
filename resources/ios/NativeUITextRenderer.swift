@@ -23,7 +23,7 @@ struct NativeUITextRenderer: View {
     private var leafBody: some View {
         let p = node.props
         let text = applyTransform(p.getString("text"), p.getInt("text_transform"))
-        let fontSize = p.getFloat("font_size", default: 16)
+        let fontSize = resolvedFontSize(p, default: 16)
         let fontWeight = resolveFontWeight(p.getInt("font_weight"))
         let fontDesign = resolveFontDesign(p.getInt("font_family"))
         let fontName = p.getString("font_name")
@@ -171,7 +171,7 @@ struct NativeUITextRenderer: View {
         let lineSpacingValue = NativeUIFontResolver.lineSpacing(
             px: p.getFloat("line_height_px", default: 0),
             mult: p.getFloat("line_height", default: 0),
-            fontSize: CGFloat(p.getFloat("font_size", default: 16)),
+            fontSize: CGFloat(resolvedFontSize(p, default: 16)),
             fontName: p.getString("font_name")
         )
 
@@ -228,6 +228,16 @@ struct NativeUITextRenderer: View {
         }
     }
 
+    /// `font_size`, or `dark_font_size` when the system is dark and one was
+    /// sent (`dark:text-2xl`, `:dark="['fontSize' => …]"`).
+    private func resolvedFontSize(_ p: GenericProps, default fallback: Float) -> Float {
+        if colorScheme == .dark {
+            let dark = p.getFloat("dark_font_size", default: 0)
+            if dark > 0 { return dark }
+        }
+        return p.getFloat("font_size", default: fallback)
+    }
+
     /// Walk a node, emitting one styled run for its own text (leaf, or the
     /// leading text before nested runs) then recursing into text children.
     private func appendRuns(into result: inout [ComposedStretch], node: NativeUINode, inherited: RunContext) {
@@ -235,7 +245,7 @@ struct NativeUITextRenderer: View {
 
         // Resolve this level's effective context: own props over inherited.
         var ctx = inherited
-        ctx.fontSize = p.getFloat("font_size", default: inherited.fontSize)
+        ctx.fontSize = resolvedFontSize(p, default: inherited.fontSize)
         ctx.fontWeightInt = p.getInt("font_weight", default: inherited.fontWeightInt)
         ctx.fontFamilyInt = p.getInt("font_family", default: inherited.fontFamilyInt)
         ctx.fontName = p.getString("font_name", default: inherited.fontName)

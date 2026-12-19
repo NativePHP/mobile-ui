@@ -14,14 +14,17 @@ private func decodeListItemBadges(_ json: String) -> [ListItemBadgeSpec] {
     return (try? JSONDecoder().decode([ListItemBadgeSpec].self, from: data)) ?? []
 }
 
-/// Parse `#RRGGBB` to a SwiftUI Color. Returns nil for empty / invalid.
+/// Parse `#RGB`, `#RRGGBB` or `#AARRGGBB` (what PHP's colour resolver
+/// sends, alpha included for `red-500/50`) to a SwiftUI Color. Returns nil
+/// for empty / invalid.
 private func parseListItemHex(_ hex: String) -> Color? {
-    let s = hex.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: "")
-    guard s.count == 6, let v = UInt32(s, radix: 16) else { return nil }
-    let r = Double((v >> 16) & 0xFF) / 255.0
-    let g = Double((v >> 8) & 0xFF) / 255.0
-    let b = Double(v & 0xFF) / 255.0
-    return Color(.sRGB, red: r, green: g, blue: b, opacity: 1)
+    // ColorParser reads a stray letter in `#RGB` as 0, so an unresolved
+    // name like `red` would come out as a colour: only hex digits count.
+    let digits = hex.trimmingCharacters(in: .whitespaces).drop(while: { $0 == "#" })
+    guard !digits.isEmpty, digits.allSatisfy(\.isHexDigit) else { return nil }
+    // -1 is never a parsed colour, so it marks a length ColorParser rejects.
+    let argb = ColorParser.parse(hex, default: -1)
+    return argb == -1 ? nil : Color(argb: argb)
 }
 
 struct NativeUIListItemRenderer: View {
