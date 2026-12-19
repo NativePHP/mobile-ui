@@ -15,11 +15,17 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun NodeView(node: NativeUINode, overrideModifier: Modifier? = null) {
+    ComposedNodes.ids += node.id
     var modifier = (overrideModifier ?: Modifier).size(300.dp, 120.dp).testTag("node-${node.id}")
     if (node.onPress != 0) {
         modifier = modifier.clickable { NativeUIBridge.sendPressEvent(node.onPress, node.id) }
     }
     Box(modifier)
+}
+
+/** Every node id [NodeView] has composed, for tests that check what was ever drawn. */
+object ComposedNodes {
+    val ids = mutableSetOf<Int>()
 }
 
 /** Stands in for core's `RenderNode`, which the bottom sheet draws its children with. */

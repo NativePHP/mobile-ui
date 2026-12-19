@@ -12,9 +12,11 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.unit.dp
+import com.nativephp.mobile.ui.nativerender.ComposedNodes
 import com.nativephp.mobile.ui.nativerender.GenericProps
 import com.nativephp.mobile.ui.nativerender.NativeUINode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +72,14 @@ class ListAutoScrollTest(private val virtual: Boolean) {
         assertTopRow(12)
         compose.runOnIdle { request.intValue = 9 }
         assertTopRow(9)
+    }
+
+    @Test fun opensAtTheRequestedRowWithoutDrawingTheTopFirst() {
+        count.intValue = 30
+        ComposedNodes.ids.clear()
+        showList()
+        assertTopRow(12)
+        assertFalse("row 0 was drawn before the jump", 100 in ComposedNodes.ids)
     }
 
     @Test fun restoringSavedStateKeepsTheReadersPositionInsteadOfReapplyingTheRequest() {

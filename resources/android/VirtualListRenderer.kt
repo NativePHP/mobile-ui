@@ -59,7 +59,11 @@ object VirtualListRenderer {
             out
         }
 
-        val scrollState = rememberLazyListState()
+        // Every slot is an item, so the row's index is its item's. Opens AT the
+        // requested row, as ListRenderer does (see there).
+        val autoScrollTo = node.props.getInt("auto_scroll_to", -1)
+        val target = if (autoScrollTo in 0 until count) autoScrollTo else -1
+        val scrollState = rememberLazyListState(initialFirstVisibleItemIndex = target.coerceAtLeast(0))
 
         if (cbId != 0 && count > 0) {
             LaunchedEffect(scrollState, count, overscan, windowFrom, windowTo) {
@@ -89,9 +93,6 @@ object VirtualListRenderer {
             }
         }
 
-        // Every slot is an item, so the row's index is its item's.
-        val autoScrollTo = node.props.getInt("auto_scroll_to", -1)
-        val target = if (autoScrollTo in 0 until count) autoScrollTo else -1
         ListAutoScrollEffect(autoScrollTo, target, scrollState)
 
         LazyColumn(modifier = modifier, state = scrollState) {
