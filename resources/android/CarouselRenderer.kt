@@ -20,7 +20,9 @@ object CarouselRenderer {
         val p = node.props
         val variant = p.getString("variant").ifEmpty { "multi_browse" }
         val itemWidth = p.getFloat("item_width").let { if (it > 0f) it else 200f }
-        val itemSpacing = p.getFloat("item_spacing").let { if (it > 0f) it else 8f }
+        // 0 is a real spacing (items edge to edge); only a missing or
+        // negative value takes the default.
+        val itemSpacing = p.getFloat("item_spacing", -1f).let { if (it >= 0f) it else 8f }
 
         val carouselModifier = modifier.nuiA11y(p.getString("a11y_label"), p.getString("a11y_hint"))
 

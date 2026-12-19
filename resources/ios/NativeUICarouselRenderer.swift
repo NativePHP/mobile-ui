@@ -6,7 +6,9 @@ struct NativeUICarouselRenderer: View {
     var body: some View {
         let p = node.props
         let itemWidth = CGFloat(p.getFloat("item_width").let { $0 > 0 ? $0 : 200 })
-        let itemSpacing = CGFloat(p.getFloat("item_spacing").let { $0 > 0 ? $0 : 8 })
+        // Spacing 0 butts the items together; only a missing or negative
+        // value falls back. A width must be above 0.
+        let itemSpacing = CGFloat(p.getFloat("item_spacing", default: 8).let { $0 >= 0 ? $0 : 8 })
         let a11yLabel = p.getString("a11y_label")
 
         ScrollView(.horizontal, showsIndicators: false) {

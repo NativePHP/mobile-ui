@@ -1,5 +1,6 @@
 package com.nativephp.plugins.native_ui.ui
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -22,7 +23,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.nativephp.mobile.R
 import com.nativephp.mobile.ui.CUSTOM_ICON_PREFIX
 import com.nativephp.mobile.ui.MaterialIcon
+import com.nativephp.mobile.network.JumpWebViewSession
 import com.nativephp.mobile.ui.getIconName
 import com.nativephp.mobile.ui.nativerender.LocalSafeAreaBottom
 import com.nativephp.mobile.ui.nativerender.LocalSafeAreaTop
@@ -53,7 +58,10 @@ object TopBarRenderer {
         val props = node.props
         val title = props.getString("title", "")
         val subtitle = props.getString("subtitle", "")
-        val showNavIcon = props.getBool("show_navigation_icon", true)
+        // Off unless asked for, as in PHP (NavBar's `back` defaults to
+        // false, and an inline `<native:top-bar custom>` only sends the key
+        // when it's given) and on iOS.
+        val showNavIcon = props.getBool("show_navigation_icon", false)
 
         // Honor explicit text_color / background_color from NavBar builder;
         // fall back to system dark-theme heuristic only when nothing is set.
@@ -111,19 +119,16 @@ object TopBarRenderer {
             }
             val actions = node.children.filter { it.type == "top_bar_action" }
             val context = LocalContext.current
-            for (action in actions.take(3)) {
+            // Three actions show in the bar; the rest go in an overflow ⋮
+            // menu (the M3 top app bar pattern) rather than being dropped.
+            val visibleActions = actions.take(MAX_VISIBLE_ACTIONS)
+            val overflowActions = actions.drop(MAX_VISIBLE_ACTIONS)
+            for (action in visibleActions) {
                 val icon = action.props.getString("icon", "more_vert")
-                val url = action.props.getString("url")
                 val actionLabel = action.props.getString("label")
                 val actionModifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .clickable(role = Role.Button) {
-                        if (url.isNotEmpty()) {
-                            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
-                        } else if (action.onPress != 0) {
-                            NativeElementBridge.sendPressEvent(action.onPress, action.id)
-                        }
-                    }
+                    .clickable(role = Role.Button) { pressTopBarAction(action, context) }
                     .let { m ->
                         if (actionLabel.isNotEmpty()) m.semantics { contentDescription = actionLabel } else m
                     }
@@ -138,7 +143,67 @@ object TopBarRenderer {
                     )
                 }
             }
+            if (overflowActions.isNotEmpty()) {
+                var overflowExpanded by remember { mutableStateOf(false) }
+                Box {
+                    Text(
+                        text = getIconName("more_vert"), fontFamily = iconFont, fontSize = 24.sp, color = textColor,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable(role = Role.Button) { overflowExpanded = true }
+                            .semantics { contentDescription = "More options" }
+                    )
+                    ExpressiveMenu(expanded = overflowExpanded, onDismissRequest = { overflowExpanded = false }) {
+                        for (action in overflowActions) {
+                            renderAttachedMenuItem(action, onPress = { pressTopBarAction(action, context) }) {
+                                overflowExpanded = false
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    /** Actions shown as icons in the bar; any after these go in the overflow ⋮. */
+    private const val MAX_VISIBLE_ACTIONS = 3
+
+    /**
+     * An action's tap. A `url` on an external http(s) host, or with a
+     * non-web scheme such as mailto: or tel:, opens in the system. Anything else (an app path, or a URL on the app's own host)
+     * stays in the app: PHP wires a `url` action's `on_press` to navigate
+     * there, so the press event is sent, as it is for an action without a
+     * `url`. iOS sends the press event for every action.
+     */
+    private fun pressTopBarAction(action: NativeUINode, context: Context) {
+        val url = action.props.getString("url")
+        if (isExternalUrl(url)) {
+            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+        } else if (action.onPress != 0) {
+            NativeElementBridge.sendPressEvent(action.onPress, action.id)
+        }
+    }
+
+    /**
+     * The same test core's native nav renderers use: an http(s) URL is
+     * external unless it points at the embedded server (127.0.0.1 /
+     * localhost) or an active Jump webview-forward session's host:port,
+     * which the app serves itself.
+     */
+    private fun isExternalUrl(url: String): Boolean {
+        // A non-web scheme (mailto:, tel:, sms:, an app's own scheme) is
+        // never an app path: hand it to the system as before.
+        val scheme = Uri.parse(url).scheme?.lowercase()
+        if (scheme != null && scheme != "http" && scheme != "https") {
+            return true
+        }
+        val session = JumpWebViewSession
+        if (session.isActive && url.contains("${session.host}:${session.port}")) {
+            return false
+        }
+        return (url.startsWith("http://") || url.startsWith("https://"))
+            && !url.contains("127.0.0.1")
+            && !url.contains("localhost")
     }
 }
 

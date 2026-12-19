@@ -17,13 +17,16 @@ private func decodeActions(_ json: String) -> [SwipeActionSpec] {
     return (try? JSONDecoder().decode([SwipeActionSpec].self, from: data)) ?? []
 }
 
+/// `#RGB`, `#RRGGBB` or `#AARRGGBB` (alpha included for `red-500/50`) to a
+/// Color, through core's shared parser. Nil for empty / invalid.
 private func colorFromHex(_ hex: String) -> Color? {
-    let s = hex.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: "")
-    guard s.count == 6, let v = UInt32(s, radix: 16) else { return nil }
-    let r = Double((v >> 16) & 0xFF) / 255.0
-    let g = Double((v >> 8) & 0xFF) / 255.0
-    let b = Double(v & 0xFF) / 255.0
-    return Color(.sRGB, red: r, green: g, blue: b, opacity: 1)
+    // ColorParser reads a stray letter in `#RGB` as 0, so an unresolved
+    // name like `red` would come out as a colour: only hex digits count.
+    let digits = hex.trimmingCharacters(in: .whitespaces).drop(while: { $0 == "#" })
+    guard !digits.isEmpty, digits.allSatisfy(\.isHexDigit) else { return nil }
+    // -1 is never a parsed colour, so it marks a length ColorParser rejects.
+    let argb = ColorParser.parse(hex, default: -1)
+    return argb == -1 ? nil : Color(argb: argb)
 }
 
 struct NativeUIListRenderer: View {
@@ -504,8 +507,8 @@ private struct ListRowSwipeActions: ViewModifier, Equatable {
     }
 
     /// Build a SwiftUI Button for one swipe action spec.
-    /// Destructive role gets the red treatment automatically; otherwise
-    /// the configured tint (if any) wins.
+    /// Destructive role gets the red treatment automatically; a configured
+    /// tint wins over it, as on Android, and keeps the destructive role.
     @ViewBuilder
     private static func actionButton(spec: SwipeActionSpec, nodeId: Int) -> some View {
         let role: ButtonRole? = spec.role == "destructive" ? .destructive : nil
@@ -523,7 +526,7 @@ private struct ListRowSwipeActions: ViewModifier, Equatable {
             }
         }
 
-        if role != .destructive, let tint = colorFromHex(spec.tint) {
+        if let tint = colorFromHex(spec.tint) {
             button.tint(tint)
         } else {
             button

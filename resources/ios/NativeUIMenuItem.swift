@@ -39,10 +39,17 @@ struct NativeUIMenuItem: View {
             Divider()
         } else {
             let isDestructive = item.props.getBool("destructive")
+            // `disabled` greys the row out and ignores taps; `a11y_label`
+            // (`NavAction::a11yLabel()`) is what VoiceOver reads in place of
+            // the visible label, as on a nav-bar action.
+            let disabled = item.props.getBool("disabled")
+            let a11yLabel = item.props.getString("a11y_label", default: "")
             if item.props.getBool("checked") {
                 Toggle(isOn: Binding(get: { true }, set: { _ in press() })) {
                     label
                 }
+                .disabled(disabled)
+                .modifier(MenuItemA11yLabel(label: a11yLabel))
             } else {
                 Button(role: isDestructive ? .destructive : nil) {
                     press()
@@ -50,6 +57,8 @@ struct NativeUIMenuItem: View {
                     label
                 }
                 .tint(isDestructive ? .red : nil)
+                .disabled(disabled)
+                .modifier(MenuItemA11yLabel(label: a11yLabel))
             }
         }
     }
@@ -76,6 +85,19 @@ struct NativeUIMenuItem: View {
     private func press() {
         if item.onPress != 0 {
             NativeElementBridge.sendPressEvent(item.onPress, nodeId: item.id)
+        }
+    }
+}
+
+/// Sets a menu row's accessibility label, when it has one.
+private struct MenuItemA11yLabel: ViewModifier {
+    let label: String
+
+    func body(content: Content) -> some View {
+        if label.isEmpty {
+            content
+        } else {
+            content.accessibilityLabel(Text(label))
         }
     }
 }

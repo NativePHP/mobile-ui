@@ -21,6 +21,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.ProfileStore
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -36,10 +37,18 @@ import com.nativephp.mobile.ui.nativerender.NativeUINode
  * Locked-down WebView primitive.
  *
  * Defaults are paranoid by design: JS off, no DOM storage, no file access,
- * no JS bridge to the host, no extra windows, mixed content blocked, cookies
- * non-persistent (cleared on attach). Hosts opt back into individual
- * capabilities via attributes (`javascript`, `dom-storage`) on the Blade
- * tag.
+ * no JS bridge to the host, no extra windows, mixed content blocked, no
+ * third-party cookies. Hosts opt back into individual capabilities via
+ * attributes (`javascript`, `dom-storage`) on the Blade tag.
+ *
+ * Cookies: where the device's WebView supports profiles
+ * (`WebViewFeature.MULTI_PROFILE`), sandboxed views share one profile of
+ * their own ([SANDBOX_PROFILE]), so a page in one can neither read nor
+ * overwrite the app's cookies. That profile's cookies are kept on disk and
+ * shared by every sandboxed view. On an older WebView there is only the
+ * process-wide cookie store, and a sandboxed view shares it with the app.
+ * Nothing here clears cookies: clearing the shared store would sign the
+ * app's own web views out.
  *
  * Top-frame navigations fire `on_navigated(url)` once committed. External
  * schemes (mailto, tel, intent, …) are denied. target=_blank / window.open()
@@ -50,6 +59,9 @@ import com.nativephp.mobile.ui.nativerender.NativeUINode
  * runtime, with the full JS bridge and the process-wide cookie session.
  */
 object WebviewRenderer {
+
+    /** The profile sandboxed views share, apart from the app's default one. */
+    private const val SANDBOX_PROFILE = "nativephp-webview-sandbox"
 
     @Composable
     fun Render(node: NativeUINode, modifier: Modifier) {
@@ -83,14 +95,14 @@ object WebviewRenderer {
             factory = { ctx ->
                 @SuppressLint("SetJavaScriptEnabled")
                 val webView = WebView(ctx).apply {
+                    // The profile has to be set before anything else is
+                    // done with the view, settings included.
+                    val cookies = isolateCookies(this) ?: CookieManager.getInstance()
+
                     applyLockdownSettings(settings, jsEnabled = jsEnabled, domStorage = domStorage)
 
-                    // No persistent cookies. CookieManager is process-
-                    // wide, so clearing here also wipes cookies a sibling
-                    // webview tried to set — acceptable while everything
-                    // is locked down by default.
-                    CookieManager.getInstance().setAcceptCookie(true)
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+                    cookies.setAcceptCookie(true)
+                    cookies.setAcceptThirdPartyCookies(this, false)
 
                     webViewClient = LockdownClient(onNavigatedCb, nodeId)
                     webChromeClient = NoPopupChromeClient()
@@ -125,6 +137,21 @@ object WebviewRenderer {
                 webView.destroy()
             }
         )
+    }
+
+    /**
+     * Moves [webView] into [SANDBOX_PROFILE] and returns that profile's
+     * cookie store. Null when the device's WebView has no profiles, or
+     * setting one fails; the view then stays in the default profile and
+     * shares the app's cookies. Main thread, before any other use of the view.
+     */
+    private fun isolateCookies(webView: WebView): CookieManager? {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return null
+        return runCatching {
+            val profile = ProfileStore.getInstance().getOrCreateProfile(SANDBOX_PROFILE)
+            WebViewCompat.setProfile(webView, SANDBOX_PROFILE)
+            profile.cookieManager
+        }.getOrNull()
     }
 }
 

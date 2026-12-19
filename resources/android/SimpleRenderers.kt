@@ -65,16 +65,24 @@ object CircleRenderer {
 object LineRenderer {
     @Composable
     fun Render(node: NativeUINode, modifier: Modifier) {
-        val borderArgb = node.style?.borderColor ?: 0
-        val color = if (borderArgb != 0) argbToComposeColor(borderArgb) else Color(0xFFE0E0E0)
-        val strokeWidth = node.style?.borderWidth ?: 1f
+        val isDark = isSystemInDarkTheme()
+        // `border-*` colours the line (`dark:border-*` in dark mode); without
+        // one it takes the theme's hairline, as the divider does.
+        val darkBorder = if (isDark) node.props.getColor("dark_border_color", 0) else 0
+        val borderArgb = if (darkBorder != 0) darkBorder else (node.style?.borderColor ?: 0)
+        val theme = if (isDark) NativeUITheme.dark else NativeUITheme.light
+        val color = if (borderArgb != 0) argbToComposeColor(borderArgb) else theme.outlineVariant
+        // Width in dp. An unset width and `border-0` both arrive as 0, and a
+        // plain `border-red-500` sends only the colour, so anything at or
+        // under 0 draws 1dp, as on iOS.
+        val strokeWidth = (node.style?.borderWidth ?: 0f).let { if (it > 0f) it else 1f }
 
         Canvas(modifier = modifier.fillMaxWidth().height(strokeWidth.dp)) {
             drawLine(
                 color = color,
                 start = Offset(0f, size.height / 2),
                 end = Offset(size.width, size.height / 2),
-                strokeWidth = strokeWidth
+                strokeWidth = strokeWidth.dp.toPx()
             )
         }
     }

@@ -97,6 +97,21 @@ object BareTextInputRenderer {
         // TextEchoTracker for why `lastSentValue` alone isn't enough.
         val echoes = remember { TextEchoTracker(props.serverValue) }
         var wasFocused by remember { mutableStateOf(false) }
+
+        // Sync-mode dispatcher, shared with the outlined and filled variants:
+        // owns the live / blur / debounce decision (`sync-mode`, or the
+        // `native:model` .live / .blur / .debounce modifiers) for outbound
+        // change events.
+        val dispatcher = remember(props.syncMode, props.debounceMs, props.onChangeCb) {
+            TextInputDispatcher(
+                scope = scope,
+                props = props,
+                nodeId = node.id,
+                setLastSent = { lastSentValue = it },
+                getLastSent = { lastSentValue },
+                echoes = echoes,
+            )
+        }
         val focusRequester = rememberRegisteredFocusRequester(props.focusRef)
         val focusManager = LocalFocusManager.current
 
@@ -123,11 +138,15 @@ object BareTextInputRenderer {
         }
         val density = LocalDensity.current.density
 
-        // Bare sends every edit as it happens, so only the caret can be
-        // pending when a press elsewhere is dispatched. The policy runs this
-        // first, so a press that reads the caret (picking a mention) sees
-        // where it is now, as the outlined and filled variants do.
-        val flushSelection by rememberUpdatedState<() -> Unit>({ selectionReporter.flush(value) })
+        // Flushes the pending caret, then any text a blur / debounce sync
+        // mode is still holding. The policy runs this before a press
+        // elsewhere is dispatched, so a press that reads the caret or the
+        // model (picking a mention, sending a message) sees them as they are
+        // now, as the outlined and filled variants do.
+        val flushPending by rememberUpdatedState<() -> Unit>({
+            selectionReporter.flush(value)
+            dispatcher.onBlur(value.text)
+        })
 
         LaunchedEffect(props.serverValue) {
             // An echo of an earlier keystroke must not overwrite what the user
@@ -153,28 +172,26 @@ object BareTextInputRenderer {
                 // caret/selection moves (copy support) — persist those so the
                 // selection is visible/reportable — but never accept a text edit.
                 if (props.disabled) return@BasicTextField
-                val textChanged = newValue.text != value.text
+                // `max-length` caps the text and clamps the caret into it,
+                // as in the outlined and filled variants (see `cappedTo`).
+                val capped = newValue.cappedTo(props.maxLength)
+                val textChanged = capped.text != value.text
                 if (props.readOnly && textChanged) return@BasicTextField
-                value = newValue
-                // Bare never applied a max_length cap and still doesn't — text
-                // forwards verbatim (LIVE). Selection-only moves don't re-fire
-                // the change event (parity with the String overload).
-                if (textChanged) {
-                    lastSentValue = newValue.text
-                    props.dispatchChange?.let { dispatch ->
-                        echoes.sent(newValue.text)
-                        dispatch(newValue.text)
-                    }
-                }
-                selectionReporter.onValueChanged(newValue)
-                caretReporter.onValueChanged(newValue)
+                value = capped
+                // Text changes go through the sync-mode dispatcher.
+                // Selection-only moves don't fire the change event (parity
+                // with the String overload).
+                if (textChanged) dispatcher.onTextChanged(capped.text)
+                selectionReporter.onValueChanged(capped)
+                caretReporter.onValueChanged(capped)
             },
             onTextLayout = { result -> caretReporter.onLayout(result, value) },
             // Full width by default (parity with the iOS renderer's
             // maxWidth: .infinity); an explicit width in `modifier` (FIXED
             // layout mode) still wins since it comes later in the chain.
             // onFocusChanged is Bare's blur hook (no InteractionSource here):
-            // flush the pending selection on the focused → unfocused edge.
+            // on the focused → unfocused edge, flush the pending selection,
+            // then any text a blur / debounce sync mode is holding.
             // Registering with KeyboardFocusPolicy lets interactive taps
             // elsewhere honor this field's keep-focus-on-submit (mobile-air
             // #335). The unfocused call this fires on first composition is a
@@ -189,11 +206,11 @@ object BareTextInputRenderer {
                 .nestedScroll(caretReporter.scrollConnection)
                 .focusRequester(focusRequester)
                 .onFocusChanged { state ->
-                    if (wasFocused && !state.isFocused) selectionReporter.flush(value)
+                    if (wasFocused && !state.isFocused) flushPending()
                     wasFocused = state.isFocused
                     caretReporter.onFocusChanged(state.isFocused)
                     if (state.isFocused) {
-                        KeyboardFocusPolicy.fieldFocused(focusToken, props.keepFocusOnSubmit) { flushSelection() }
+                        KeyboardFocusPolicy.fieldFocused(focusToken, props.keepFocusOnSubmit) { flushPending() }
                     } else {
                         KeyboardFocusPolicy.fieldBlurred(focusToken)
                     }
@@ -258,9 +275,10 @@ object BareTextInputRenderer {
             // always came up.
             keyboardOptions = keyboardOptionsFor(props),
             keyboardActions = KeyboardActions(onAny = {
-                // Flush the settled caret before the submit event fires.
+                // Flush the settled caret before the submit event fires;
+                // onSubmit commits any held text first, then submits.
                 selectionReporter.flush(value)
-                props.dispatchSubmit?.invoke(value.text)
+                dispatcher.onSubmit(value.text)
                 // Chained focus (`next-focus`): move the keyboard to the
                 // target field. A missing target is a no-op.
                 if (props.nextFocus.isNotEmpty()) {

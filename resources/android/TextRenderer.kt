@@ -52,7 +52,11 @@ object TextRenderer {
     private fun RenderLeaf(node: NativeUINode, modifier: Modifier) {
         val p = node.props
         val text = applyTransform(p.getString("text"), p.getInt("text_transform"))
-        val fontSize = p.getFloat("font_size", 16f)
+        val isDark = isSystemInDarkTheme()
+        // `dark:text-2xl` / `:dark="['fontSize' => 28]"` sends `dark_font_size`,
+        // which takes over from `font_size` in dark mode.
+        val darkFontSize = if (isDark) p.getFloat("dark_font_size", 0f) else 0f
+        val fontSize = if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", 16f)
         val fontWeight = resolveFontWeight(p.getInt("font_weight"))
         val fontStyle = resolveFontStyle(p.getInt("font_style"))
         val fontName = p.getString("font_name")
@@ -69,7 +73,6 @@ object TextRenderer {
         val minScale = p.getFloat("min_scale", 1f)
         val textAlign = resolveTextAlign(p.getInt("text_align"))
 
-        val isDark = isSystemInDarkTheme()
         val darkColor = if (isDark) p.getColor("dark_color", 0) else 0
         // default to 0 (unset) so text without
         // an explicit color class takes the theme's onSurface, which follows
@@ -120,8 +123,10 @@ object TextRenderer {
         val isDark = isSystemInDarkTheme()
         val maxLines = p.getInt("max_lines")
         // Leading applies to the whole string; base the multiplier on the
-        // node's own font size (the root run's size).
-        val lineHeight = nuiLineHeightUnit(p.getFloat("line_height_px", 0f), p.getFloat("line_height", 0f), p.getFloat("font_size", 16f))
+        // node's own font size (the root run's size, dark-aware like the runs).
+        val darkFontSize = if (isDark) p.getFloat("dark_font_size", 0f) else 0f
+        val rootFontSize = if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", 16f)
+        val lineHeight = nuiLineHeightUnit(p.getFloat("line_height_px", 0f), p.getFloat("line_height", 0f), rootFontSize)
 
         val ctx = LocalContext.current
         val density = LocalDensity.current.density
@@ -189,9 +194,12 @@ private data class RunCtx(
 private fun AnnotatedString.Builder.appendTextRuns(node: NativeUINode, inherited: RunCtx, isDark: Boolean, context: Context, density: Float) {
     val p = node.props
 
-    // Resolve this level's effective context: own props over inherited.
+    // Resolve this level's effective context: own props over inherited. In
+    // dark mode a run's own `dark_font_size` beats its `font_size`; a run
+    // without either inherits the size its parent resolved, dark or not.
+    val darkFontSize = if (isDark) p.getFloat("dark_font_size", 0f) else 0f
     val ctx = RunCtx(
-        fontSize = p.getFloat("font_size", inherited.fontSize),
+        fontSize = if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", inherited.fontSize),
         fontWeightInt = p.getInt("font_weight", inherited.fontWeightInt),
         fontFamilyInt = p.getInt("font_family", inherited.fontFamilyInt),
         fontName = p.getString("font_name", inherited.fontName),

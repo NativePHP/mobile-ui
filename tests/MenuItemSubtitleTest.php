@@ -45,5 +45,7 @@ it('draws an Android menu row subtitle as a smaller line under the label', funct
 
     expect($row)
         ->toContain('item.props.getString("subtitle", "")')
-        ->toMatch('/if \(itemSubtitle\.isNotEmpty\(\)\) \{\s*Column\(modifier = Modifier\.weight\(1f\)\) \{\s*Text\(\s*itemLabel,.*?style = MaterialTheme\.typography\.bodyLarge,\s*\)\s*Text\(\s*itemSubtitle,\s*fontFamily = nuiDefaultFontFamily\(\),\s*color = MaterialTheme\.colorScheme\.onSurfaceVariant,\s*style = MaterialTheme\.typography\.bodyMedium,/s');
+        // onSurfaceVariant, dimmed with the rest of the row when it's disabled.
+        ->toContain('val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = disabledAlpha)')
+        ->toMatch('/if \(itemSubtitle\.isNotEmpty\(\)\) \{\s*Column\(modifier = Modifier\.weight\(1f\)\) \{\s*Text\(\s*itemLabel,.*?style = MaterialTheme\.typography\.bodyLarge,\s*\)\s*Text\(\s*itemSubtitle,\s*fontFamily = nuiDefaultFontFamily\(\),\s*color = subtitleColor,\s*style = MaterialTheme\.typography\.bodyMedium,/s');
 });

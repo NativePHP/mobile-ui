@@ -59,6 +59,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -307,8 +308,16 @@ internal fun ExpressiveMenu(
 /// tick at its end, as on the option a menu has picked. A `subtitle`
 /// (an account's handle under its name, say) is a second, smaller line
 /// under the label in `onSurfaceVariant`.
+///
+/// A `disabled` row is greyed out and ignores taps. An `a11y_label`
+/// (`NavAction::a11yLabel()`) is what TalkBack reads in place of the
+/// visible label, as on iOS.
+///
+/// [onPress] replaces the default press (the item's `on_press` callback),
+/// for a menu whose items do more than that (the top bar's overflow, whose
+/// external URLs open in the browser).
 @Composable
-internal fun renderAttachedMenuItem(item: NativeUINode, onSelected: () -> Unit) {
+internal fun renderAttachedMenuItem(item: NativeUINode, onPress: (() -> Unit)? = null, onSelected: () -> Unit) {
     if (item.props.getBool("divider")) {
         HorizontalDivider(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -323,12 +332,17 @@ internal fun renderAttachedMenuItem(item: NativeUINode, onSelected: () -> Unit) 
     val roundedImage = item.props.getString("image_shape", "circle") == "rounded"
     val isChecked = item.props.getBool("checked")
     val isDestructive = item.props.getBool("destructive")
+    val isDisabled = item.props.getBool("disabled")
+    val a11yLabel = item.props.getString("a11y_label", "")
     val context = LocalContext.current
 
-    val labelColor = if (isDestructive) MaterialTheme.colorScheme.error
-        else MaterialTheme.colorScheme.onSurface
-    val iconColor = if (isDestructive) MaterialTheme.colorScheme.error
-        else MaterialTheme.colorScheme.onSurfaceVariant
+    // M3's disabled-content alpha, over the row's usual colors.
+    val disabledAlpha = if (isDisabled) 0.38f else 1f
+    val labelColor = (if (isDestructive) MaterialTheme.colorScheme.error
+        else MaterialTheme.colorScheme.onSurface).copy(alpha = disabledAlpha)
+    val iconColor = (if (isDestructive) MaterialTheme.colorScheme.error
+        else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = disabledAlpha)
+    val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = disabledAlpha)
 
     Row(
         modifier = Modifier
@@ -338,10 +352,15 @@ internal fun renderAttachedMenuItem(item: NativeUINode, onSelected: () -> Unit) 
             // clickable so the ripple is bounded to the rounded shape.
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(16.dp))
-            .semantics { if (isChecked) selected = true }
-            .clickable {
+            .semantics {
+                if (isChecked) selected = true
+                if (a11yLabel.isNotEmpty()) contentDescription = a11yLabel
+            }
+            .clickable(enabled = !isDisabled) {
                 onSelected()
-                if (item.onPress != 0) {
+                if (onPress != null) {
+                    onPress()
+                } else if (item.onPress != 0) {
                     NativeUIBridge.sendPressEvent(item.onPress, item.id)
                 }
             }
@@ -353,7 +372,8 @@ internal fun renderAttachedMenuItem(item: NativeUINode, onSelected: () -> Unit) 
             if (itemIcon.isNotEmpty()) {
                 MaterialIcon(
                     name = itemIcon,
-                    contentDescription = itemLabel,
+                    // An a11y label names the whole row; the icon adds nothing.
+                    contentDescription = if (a11yLabel.isNotEmpty()) null else itemLabel,
                     size = 24.dp,
                     tint = iconColor,
                 )
@@ -384,7 +404,7 @@ internal fun renderAttachedMenuItem(item: NativeUINode, onSelected: () -> Unit) 
                 Text(
                     itemSubtitle,
                     fontFamily = nuiDefaultFontFamily(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = subtitleColor,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
