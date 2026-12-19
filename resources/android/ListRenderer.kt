@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nativephp.mobile.ui.nativerender.ColorParser
 import com.nativephp.mobile.ui.nativerender.NativeElementBridge
 import com.nativephp.mobile.ui.nativerender.NativeUINode
 import com.nativephp.mobile.ui.nativerender.NodeView
@@ -614,19 +615,15 @@ internal fun decodeSwipeActions(json: String): List<SwipeAction> {
     }
 }
 
+/**
+ * Parse a swipe action's `tint` with core's shared [ColorParser]: `#RGB`,
+ * `#RRGGBB`, `#AARRGGBB` or a CSS colour name. [fallback] when invalid.
+ */
 private fun parseHexColor(hex: String, fallback: Color): Color {
-    val s = hex.trim().removePrefix("#")
-    if (s.length != 6) return fallback
-    return try {
-        val v = s.toLong(16)
-        Color(
-            red = ((v shr 16) and 0xFF) / 255f,
-            green = ((v shr 8) and 0xFF) / 255f,
-            blue = (v and 0xFF) / 255f,
-        )
-    } catch (_: Exception) {
-        fallback
-    }
+    val s = hex.trim()
+    val argb = ColorParser.parse(s, 0)
+    if (argb == 0 && !s.equals("transparent", ignoreCase = true)) return fallback
+    return Color(argb)
 }
 
 /**

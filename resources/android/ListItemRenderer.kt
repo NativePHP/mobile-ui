@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.nativephp.mobile.ui.nativerender.ColorParser
 import com.nativephp.mobile.ui.nativerender.KeyboardFocusPolicy
 import com.nativephp.mobile.ui.nativerender.NativeUIBridge
 import com.nativephp.mobile.ui.nativerender.NativeUINode
@@ -528,18 +529,13 @@ object ListItemRenderer {
     }
 }
 
-/** Parse `#RRGGBB` to a Compose Color. Returns null when invalid. */
+/**
+ * Parse a badge colour with core's shared [ColorParser]: `#RGB`, `#RRGGBB`,
+ * `#AARRGGBB` or a CSS colour name. Returns null when invalid.
+ */
 private fun parseListItemBadgeHex(hex: String): Color? {
-    val s = hex.trim().removePrefix("#")
-    if (s.length != 6) return null
-    return try {
-        val v = s.toLong(16)
-        Color(
-            red = ((v shr 16) and 0xFF) / 255f,
-            green = ((v shr 8) and 0xFF) / 255f,
-            blue = (v and 0xFF) / 255f,
-        )
-    } catch (_: Exception) {
-        null
-    }
+    val s = hex.trim()
+    val argb = ColorParser.parse(s, 0)
+    if (argb == 0 && !s.equals("transparent", ignoreCase = true)) return null
+    return Color(argb)
 }

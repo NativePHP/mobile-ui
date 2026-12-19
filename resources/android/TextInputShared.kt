@@ -140,21 +140,6 @@ internal data class TextInputProps(
         "lg" -> 20
         else -> 16
     }
-
-    /**
-     * Direct bridge dispatchers for the chromeless variant — no sync-mode
-     * policy, every change forwards immediately. Outlined / filled go through
-     * [TextInputDispatcher] instead.
-     */
-    val dispatchChange: ((String) -> Unit)?
-        get() = if (onChangeCb != 0) {
-            { value -> NativeUIBridge.sendTextChangeEvent(onChangeCb, nodeId, value) }
-        } else null
-
-    val dispatchSubmit: ((String) -> Unit)?
-        get() = if (onSubmitCb != 0) {
-            { value -> NativeUIBridge.sendSubmitEvent(onSubmitCb, nodeId, value) }
-        } else null
 }
 
 internal fun parseTextInputProps(node: NativeUINode): TextInputProps {
