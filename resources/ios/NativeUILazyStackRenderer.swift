@@ -64,6 +64,7 @@ struct NativeUILazyStackRenderer: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .modifier(ScrollViewBackgroundModifier(node: node))
+        .modifier(SharedValueScrollModifier(node: node))
     }
 
     /// Built from the geometry alone, so it captures nothing of the stack.

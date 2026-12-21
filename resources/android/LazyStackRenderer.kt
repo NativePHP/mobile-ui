@@ -55,6 +55,7 @@ object LazyStackRenderer {
         val state = rememberLazyListState()
         StayAtTopWhenPrepended(children.firstOrNull()?.id, state)
         HideKeyboardOnDrag(state)
+        SharedValueScrollEffect(node, state)
 
         // A LazyColumn measured with an unbounded height (a lazy stack inside
         // a scroll view) throws, and there would be no viewport to be lazy

@@ -34,6 +34,7 @@ struct NativeUILazyGridRenderer: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .modifier(SharedValueScrollModifier(node: node))
         } else {
             ScrollView(.vertical, showsIndicators: showsIndicators) {
                 LazyVGrid(columns: tracks, spacing: gap) {
@@ -43,6 +44,7 @@ struct NativeUILazyGridRenderer: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .modifier(SharedValueScrollModifier(node: node))
         }
     }
 }

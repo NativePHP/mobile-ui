@@ -37,7 +37,8 @@ struct NativeUITextRenderer: View {
         // one (theme classes auto-emit a `dark` companion). Fall through to
         // the light value otherwise — matches NodeStyleModifier's bg/border
         // dark resolution semantics.
-        let color: Int = (colorScheme == .dark && darkArgb != 0) ? darkArgb : lightArgb
+        let color: Int = SharedValueStore.shared.boundColor("color", in: p, initial: lightArgb)
+            ?? ((colorScheme == .dark && darkArgb != 0) ? darkArgb : lightArgb)
         // 0 = no colour set: `.primary`, for the fill, the decorations and
         // the outline alike.
         let textColor: Color = color == 0 ? .primary : Color(argb: color)
@@ -251,6 +252,10 @@ struct NativeUITextRenderer: View {
         ctx.fontName = p.getString("font_name", default: inherited.fontName)
         ctx.colorArgb = p.getColor("color", default: inherited.colorArgb)
         ctx.darkColorArgb = p.getColor("dark_color", default: inherited.darkColorArgb)
+        if let bound = SharedValueStore.shared.boundColor("color", in: p, initial: ctx.colorArgb) {
+            ctx.colorArgb = bound
+            ctx.darkColorArgb = 0
+        }
         ctx.italic = p.getInt("font_style", default: inherited.italic ? 1 : 0) == 1
         ctx.letterSpacingEm = p.getFloat("letter_spacing", default: inherited.letterSpacingEm)
         ctx.textTransform = p.getInt("text_transform", default: inherited.textTransform)

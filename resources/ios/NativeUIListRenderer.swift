@@ -102,6 +102,7 @@ struct NativeUIListRenderer: View {
                 }
             }
             .modifier(ListAutoScrollModifier(request: autoScrollTo, targetID: autoScrollTarget, anchor: .leading))
+            .modifier(SharedValueScrollModifier(node: node))
         } else {
             List {
                 if let pagerHeader {
@@ -203,6 +204,7 @@ struct NativeUIListRenderer: View {
             // Only this list draws the header, not one in its rows.
             .environment(\.nativeUIPagerHeader, nil)
             .modifier(ListAutoScrollModifier(request: autoScrollTo, targetID: autoScrollTarget, anchor: .top))
+            .modifier(SharedValueScrollModifier(node: node))
             .modifier(NativeUIScrollEdgeExtension())
         }
     }

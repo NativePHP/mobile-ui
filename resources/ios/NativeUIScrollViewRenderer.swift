@@ -97,6 +97,7 @@ struct NativeUIScrollViewRenderer: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(ScrollViewBackgroundModifier(node: node))
+            .modifier(SharedValueScrollModifier(node: node))
         } else if horizontal {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: showsIndicators) {
@@ -120,6 +121,7 @@ struct NativeUIScrollViewRenderer: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(ScrollViewBackgroundModifier(node: node))
+            .modifier(SharedValueScrollModifier(node: node))
         } else if hasFillHeightChild {
             // A `fill` / `h-full` child asked to be at least as tall as the
             // VIEWPORT — the "short screen centred, still scrolls when the
@@ -232,6 +234,7 @@ struct NativeUIScrollViewRenderer: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(ScrollViewBackgroundModifier(node: node))
+            .modifier(SharedValueScrollModifier(node: node))
             .modifier(NativeUIScrollEdgeExtension())
             // The view runs under the home indicator, as the screen does,
             // while a bottom bar sits above it. With the keyboard down, end

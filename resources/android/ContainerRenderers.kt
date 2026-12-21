@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -97,8 +98,8 @@ object StackRenderer {
                 if (layout != null) {
                     if (layout.widthMode == SizeMode.FILL) childMod = childMod.fillMaxWidth()
                     if (layout.heightMode == SizeMode.FILL) childMod = childMod.fillMaxHeight()
-                    if (layout.widthMode == SizeMode.FIXED && layout.width > 0f) childMod = childMod.width(layout.width.dp)
-                    if (layout.heightMode == SizeMode.FIXED && layout.height > 0f) childMod = childMod.height(layout.height.dp)
+                    if (layout.widthMode == SizeMode.FIXED && layout.width > 0f && !child.props.has("width_sv")) childMod = childMod.width(layout.width.dp)
+                    if (layout.heightMode == SizeMode.FIXED && layout.height > 0f && !child.props.has("height_sv")) childMod = childMod.height(layout.height.dp)
 
                     // Absolute children pin to the stack's edges by inset —
                     // the docs-blessed "layer a badge over an icon" pattern.
@@ -458,6 +459,8 @@ object LazyGridRenderer {
         val columns = node.props.getInt("columns", default = 2).coerceAtLeast(1)
         val gap = node.props.getFloat("gap", default = 0f).dp
         val horizontal = node.props.getBool("horizontal")
+        val gridState = rememberLazyGridState()
+        SharedValueScrollEffect(node, gridState)
 
         // Screen scroll views are LazyColumns, so a grid nested in one is
         // measured with an infinite max on its MAIN axis — the lazy grids
@@ -471,6 +474,7 @@ object LazyGridRenderer {
                 if (constraints.hasBoundedWidth) {
                     LazyHorizontalGrid(
                         rows = GridCells.Fixed(columns),
+                        state = gridState,
                         horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalArrangement = Arrangement.spacedBy(gap),
                         modifier = Modifier.fillMaxSize(),
@@ -494,6 +498,7 @@ object LazyGridRenderer {
                 if (constraints.hasBoundedHeight) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
+                        state = gridState,
                         horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalArrangement = Arrangement.spacedBy(gap),
                         modifier = Modifier.fillMaxSize(),
@@ -691,6 +696,7 @@ object ScrollViewRenderer {
 
         if (horizontal) {
             val rowState = rememberLazyListState()
+            SharedValueScrollEffect(node, rowState, horizontal = true)
 
             AutoScrollToEffect(autoScrollRequest(node), autoScrollTarget, rowState, null, autoScrollToken, autoScrollAnimated)
 
@@ -726,6 +732,7 @@ object ScrollViewRenderer {
             val stickBottom = autoScrollRequest(node) < 0 &&
                 node.props.getString("scroll_anchor", "") == "bottom"
             val listState = rememberLazyListState()
+            SharedValueScrollEffect(node, listState)
             val didInitialScroll = remember { mutableStateOf(false) }
             val contentSignal = if (stickBottom) totalDescendants(node) else 0
             // Null unless the screen's top bar collapses on scroll.
@@ -809,7 +816,7 @@ object ScrollViewRenderer {
                                 var childMod: Modifier = Modifier.heightIn(min = viewport)
                                 when (layout.widthMode) {
                                     SizeMode.FILL -> childMod = childMod.fillMaxWidth()
-                                    SizeMode.FIXED -> if (layout.width > 0f) {
+                                    SizeMode.FIXED -> if (layout.width > 0f && !child.props.has("width_sv")) {
                                         childMod = childMod.width(layout.width.dp)
                                     }
                                     SizeMode.PERCENT -> if (layout.width > 0f) {
