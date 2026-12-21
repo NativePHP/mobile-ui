@@ -1133,6 +1133,9 @@ final class NativeUIPanSettle: NSObject {
     /// each comes to rest, and the frame the glide last stepped to.
     private var glides: [NativeUIPanGlide] = []
     private var rests: [Int: CGFloat] = [:]
+    /// How many motions PHP had started on each value when this began to
+    /// move it. One more, say from a `@dragEnd` handler, and it's PHP's.
+    private var motions: [Int: Int] = [:]
     private var steppedTo: CFTimeInterval = 0
 
     /// Lets the content go after a drag (see NativeUIPanGlide), and returns
@@ -1145,6 +1148,7 @@ final class NativeUIPanSettle: NSObject {
         guard !moving.isEmpty else { return rests }
         glides = moving
         self.rests = rests
+        hold(moving.map(\.id))
         steppedTo = CACurrentMediaTime()
         let link = CADisplayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
@@ -1166,6 +1170,7 @@ final class NativeUIPanSettle: NSObject {
             landed?()
             return
         }
+        hold(self.moves.map(\.id))
         self.zoomingTo = zoomingTo
         self.landed = landed
         startedAt = CACurrentMediaTime()
@@ -1183,8 +1188,21 @@ final class NativeUIPanSettle: NSObject {
         rests = [:]
     }
 
+    private func hold(_ ids: [Int]) {
+        motions = Dictionary(uniqueKeysWithValues: Set(ids).map { ($0, SharedValueStore.shared.motionCount(for: $0)) })
+    }
+
+    private func isTaken(_ id: Int) -> Bool {
+        SharedValueStore.shared.motionCount(for: id) != motions[id]
+    }
+
     @objc private func step(_ link: CADisplayLink) {
         if !glides.isEmpty {
+            glides.removeAll { isTaken($0.id) }
+            guard !glides.isEmpty else {
+                stop()
+                return
+            }
             let dt = CGFloat(min(0.05, max(0, link.targetTimestamp - steppedTo)))
             steppedTo = link.targetTimestamp
             for index in glides.indices where !glides[index].done {
@@ -1194,6 +1212,11 @@ final class NativeUIPanSettle: NSObject {
                 SharedValueStore.shared.set(axis.done ? rests[axis.id] ?? axis.position : axis.position, for: axis.id)
             }
             if glides.allSatisfy(\.done) { stop() }
+            return
+        }
+        moves.removeAll { isTaken($0.id) }
+        guard !moves.isEmpty else {
+            stop()
             return
         }
         let progress = min(1, (link.targetTimestamp - startedAt) / Self.duration)

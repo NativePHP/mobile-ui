@@ -489,6 +489,21 @@ class GestureAreaBoundedPanTest {
         }
     }
 
+    @Test fun motionPhpStartsWhileThePhotoGlidesTakesThatPanOver() {
+        viewer()
+        compose.runOnIdle { SharedValueStore.set(Pinch, 3f) }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("node-2").performTouchInput {
+            down(center)
+            repeat(8) { moveBy(Offset((-6f).dp.toPx(), 0f)) }
+            up()
+        }
+        compose.mainClock.advanceTimeBy(100)
+        compose.runOnUiThread { jumpFromPhp(PanX, to = 25f) }
+        compose.mainClock.autoAdvance = true
+        compose.runOnIdle { assertEquals(25f, SharedValueStore.valueOf(PanX), 0.01f) }
+    }
+
     @Test fun zoomedPhotoHeldStillBeforeLettingGoStaysWhereItIs() {
         viewer()
         compose.runOnIdle { SharedValueStore.set(Pinch, 3f) }

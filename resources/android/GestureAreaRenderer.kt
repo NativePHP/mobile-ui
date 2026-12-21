@@ -1060,14 +1060,15 @@ object GestureAreaRenderer {
             val moving = axes.filter { it.velocity != 0f || abs(it.position) > it.limit }
             if (moving.isNotEmpty()) {
                 gliding = moving
+                val held = Held(moving.map { it.id })
                 job = scope.launch {
                     var last = withFrameNanos { it }
-                    while (moving.any { !it.done }) {
+                    while (moving.any { !it.done && it.id in held }) {
                         val now = withFrameNanos { it }
                         val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
                         last = now
                         moving.forEach { axis ->
-                            if (axis.done) return@forEach
+                            if (axis.done || axis.id !in held) return@forEach
                             axis.step(dt)
                             // Landing where it said it would, for the report.
                             SharedValueStore.set(axis.id, if (axis.done) rests.getValue(axis.id) else axis.position)
@@ -1092,12 +1093,13 @@ object GestureAreaRenderer {
                 return
             }
             zoomingTo = scale
+            val held = Held(moving.map { it.first })
             job = scope.launch {
                 animate(0f, 1f, animationSpec = tween(SettleMillis, easing = EaseOutCubic)) { progress, _ ->
-                    moving.forEach { (id, from, to) -> SharedValueStore.set(id, from + (to - from) * progress) }
+                    moving.forEach { (id, from, to) -> if (id in held) SharedValueStore.set(id, from + (to - from) * progress) }
                 }
                 zoomingTo = null
-                landed()
+                if (moving.any { it.first in held }) landed()
             }
         }
 
@@ -1115,9 +1117,10 @@ object GestureAreaRenderer {
                     Triple(id, from, bounds.settled(from, horizontal, scale))
                 }
             if (moves.any { (_, from, to) -> abs(to - from) > 0.01f }) {
+                val held = Held(moves.map { it.first })
                 job = scope.launch {
                     animate(0f, 1f, animationSpec = tween(SettleMillis, easing = EaseOutCubic)) { progress, _ ->
-                        moves.forEach { (id, from, to) -> SharedValueStore.set(id, from + (to - from) * progress) }
+                        moves.forEach { (id, from, to) -> if (id in held) SharedValueStore.set(id, from + (to - from) * progress) }
                     }
                 }
             }
@@ -1241,6 +1244,16 @@ object GestureAreaRenderer {
         }
     }
 
+    /**
+     * The values a settle moves. One it no longer holds is PHP's: a motion
+     * started on it since, say from a `@dragEnd` handler.
+     */
+    private class Held(ids: List<Int>) {
+        private val motions = ids.associateWith { SharedValueStore.motionCount(it) }
+
+        operator fun contains(id: Int): Boolean = SharedValueStore.motionCount(id) == motions[id]
+    }
+
     /** Springs a snapping or trigger axis to where it rests, on release or a PHP write-back. */
     private class SnapPan {
         private var job: Job? = null
@@ -1265,9 +1278,10 @@ object GestureAreaRenderer {
                 SharedValueStore.set(id, target)
                 return
             }
+            val held = Held(listOf(id))
             job = scope.launch {
                 animate(0f, 1f, animationSpec = tween(SettleMillis, easing = EaseOutCubic)) { progress, _ ->
-                    SharedValueStore.set(id, from + (target - from) * progress)
+                    if (id in held) SharedValueStore.set(id, from + (target - from) * progress)
                 }
             }
         }
