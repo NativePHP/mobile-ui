@@ -196,6 +196,10 @@ $menu = [
 - An empty `column` draws nothing, background included. Use `<native:rect />` for a solid fill or scrim.
 - In a `column` or `row`, opposing insets stretch an absolute child. In a `stack` they don't: use
   `absolute top-0 left-0 w-full h-full`.
+- An absolute child with a fixed size keeps it in a smaller parent and hangs over the edge. Clip it with
+  `overflow-hidden` on the parent; on Android a corner radius alone doesn't clip children. A roll of digits is an
+  `absolute top-0 left-0 h-[1180]` column (its full height) moved by `:translate-y` in an `overflow-hidden` box: as a
+  plain child Android squeezes it into the box.
 - Put `aspect-[3/4]` on the container of a remote image and give the image `w-full h-full`.
 - `justify-between` / `around` / `evenly` need a bounded size on the container.
 - Pin composers and inputs in `<native:bottom-bar>`; never add manual keyboard padding.

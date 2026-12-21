@@ -49,6 +49,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -98,9 +103,6 @@ object StackRenderer {
                 if (layout != null) {
                     if (layout.widthMode == SizeMode.FILL) childMod = childMod.fillMaxWidth()
                     if (layout.heightMode == SizeMode.FILL) childMod = childMod.fillMaxHeight()
-                    if (layout.widthMode == SizeMode.FIXED && layout.width > 0f && !child.props.has("width_sv")) childMod = childMod.width(layout.width.dp)
-                    if (layout.heightMode == SizeMode.FIXED && layout.height > 0f && !child.props.has("height_sv")) childMod = childMod.height(layout.height.dp)
-
                     // Absolute children pin to the stack's edges by inset —
                     // the docs-blessed "layer a badge over an icon" pattern.
                     // Same anchor convention as the iOS stack renderer: +0.0
@@ -108,6 +110,7 @@ object StackRenderer {
                     // `-right-8` bleed), and IEEE -0.0 is an authored explicit
                     // zero (`bottom-0`), which anchors to that edge too. When
                     // both edges are authored, left/top win (CSS precedence).
+                    var hang: Alignment = Alignment.Center
                     if (layout.positionType == PositionType.ABSOLUTE) {
                         val left = layout.positionLeft
                         val top = layout.positionTop
@@ -127,10 +130,46 @@ object StackRenderer {
                         val offsetX = if (anchorEnd) (-right).dp else left.dp
                         val offsetY = if (anchorBottom) (-bottom).dp else top.dp
                         childMod = childMod.align(anchor).offset(x = offsetX, y = offsetY)
+                        hang = anchor
                     }
+
+                    childMod = childMod.ownSize(
+                        width = layout.width.takeIf { layout.widthMode == SizeMode.FIXED && it > 0f && !child.props.has("width_sv") },
+                        height = layout.height.takeIf { layout.heightMode == SizeMode.FIXED && it > 0f && !child.props.has("height_sv") },
+                        hang = hang,
+                    )
                 }
                 NodeView(node = child, overrideModifier = childMod)
             }
+        }
+    }
+}
+
+/**
+ * An authored size, kept when the parent is smaller. `Modifier.width` would
+ * cut a `w-[700]` picture down to the stack; here it hangs over the edges, as
+ * in CSS and on iOS. [hang] is where it stays put: both edges take as much
+ * from the center, and only the far one from a corner.
+ */
+private fun Modifier.ownSize(width: Float?, height: Float?, hang: Alignment): Modifier {
+    if (width == null && height == null) return this
+
+    return layout { measurable, constraints ->
+        val w = width?.dp?.roundToPx()
+        val h = height?.dp?.roundToPx()
+        val placeable = measurable.measure(
+            constraints.copy(
+                minWidth = w ?: constraints.minWidth,
+                maxWidth = w ?: constraints.maxWidth,
+                minHeight = h ?: constraints.minHeight,
+                maxHeight = h ?: constraints.maxHeight,
+            )
+        )
+        val size = IntSize(placeable.width, placeable.height)
+        // The stack only hears of what fits, or it would center the rest.
+        val fits = IntSize(constraints.constrainWidth(size.width), constraints.constrainHeight(size.height))
+        layout(fits.width, fits.height) {
+            placeable.place(hang.align(size, fits, LayoutDirection.Ltr))
         }
     }
 }

@@ -102,6 +102,10 @@ struct NativeUIGestureAreaRenderer: View {
 
     @State private var dragStartX: CGFloat = 0
     @State private var dragStart: CGFloat = 0
+    // The two-axis drag: whether it has begun, and whether a finger is
+    // down. The second resets itself, on a drag the system cancels too.
+    @State private var dragBegan = false
+    @GestureState private var touching = false
     @ObservedObject private var store = SharedValueStore.shared
     /// The axes a gesture area around this one pans on, such as a drag to
     /// close, which zoomed content keeps its drags from.
@@ -198,7 +202,15 @@ struct NativeUIGestureAreaRenderer: View {
         // takes a drag while the zoomed content has room to move.
         .gesture(
             DragGesture(minimumDistance: 0)
+                .updating($touching) { _, touching, _ in touching = true }
                 .onChanged { value in
+                    // From where the values are now: a motion PHP started
+                    // since the last drag has moved them on.
+                    if !dragBegan {
+                        dragBegan = true
+                        if panXId != 0 { dragStartX = store.value(for: panXId) }
+                        if panYId != 0 { dragStart = store.value(for: panYId) }
+                    }
                     if panXId != 0 {
                         store.set(dragStartX + value.translation.width, for: panXId)
                     }
@@ -207,12 +219,14 @@ struct NativeUIGestureAreaRenderer: View {
                     }
                 }
                 .onEnded { value in
-                    if panXId != 0 { dragStartX = store.value(for: panXId) }
-                    if panYId != 0 { dragStart = store.value(for: panYId) }
+                    dragBegan = false
                     reportDragEnd(onDragEnd, translation: value.translation, rest: nil, panXId: panXId, panYId: panYId, pinchId: pinchId, bounds: bounds)
                 },
             including: hasPan && axisPan == nil && !bounds.enabled ? .all : .subviews
         )
+        .onChange(of: touching) { _, down in
+            if !down { dragBegan = false }
+        }
         .modifier(BoundedPanModifier(
             enabled: bounds.enabled && (panXId != 0 || panYId != 0),
             bounds: bounds,

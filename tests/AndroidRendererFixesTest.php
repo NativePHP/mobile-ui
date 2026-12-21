@@ -27,6 +27,16 @@ it('sends bare text input changes through the sync-mode dispatcher, capped at ma
         ->not->toContain('val dispatchSubmit');
 });
 
+it('keeps the authored size of a stack child that is larger than the stack', function () {
+    $stack = Illuminate\Support\Str::between(androidSource('ContainerRenderers.kt'), 'object StackRenderer', 'object PressableRenderer');
+
+    // Modifier.width and height cut a child down to the space there is.
+    expect($stack)
+        ->toContain('childMod = childMod.ownSize(')
+        ->not->toContain('childMod.width(')
+        ->not->toContain('childMod.height(');
+});
+
 it('puts sandboxed Android web views in their own profile when the WebView supports it', function () {
     $source = androidSource('WebviewRenderer.kt');
 
