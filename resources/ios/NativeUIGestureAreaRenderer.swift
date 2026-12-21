@@ -180,6 +180,16 @@ struct NativeUIGestureAreaRenderer: View {
         .modifier(BoundedClip(enabled: bounds.enabled))
         .contentShape(Rectangle())
         .onGeometryChange(for: CGSize.self) { $0.size } action: { areaSize = $0 }
+        // Core puts the node's size around this view, so without a frame of
+        // its own the area would only take touches over its children, where
+        // they are laid out: a card dragged away couldn't be picked up again.
+        // A bounded area measures and clips to its content, and keeps to it.
+        .frame(
+            maxWidth: bounds.enabled ? nil : .infinity,
+            maxHeight: bounds.enabled ? nil : .infinity,
+            alignment: .topLeading
+        )
+        .contentShape(Rectangle())
         // `including: .subviews` disables the drag entirely when no pan
         // binding exists — DragGesture(minimumDistance: 0) recognizes on
         // touch-down and would otherwise starve the swipe recognizers
