@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Str;
+
 /**
  * Source checks for Android renderer fixes that have no PHP side to drive:
  * the attribute already reached the wire, and the renderer ignored it.
@@ -28,7 +30,7 @@ it('sends bare text input changes through the sync-mode dispatcher, capped at ma
 });
 
 it('keeps the authored size of a stack child that is larger than the stack', function () {
-    $stack = Illuminate\Support\Str::between(androidSource('ContainerRenderers.kt'), 'object StackRenderer', 'object PressableRenderer');
+    $stack = Str::between(androidSource('ContainerRenderers.kt'), 'object StackRenderer', 'object PressableRenderer');
 
     // Modifier.width and height cut a child down to the space there is.
     expect($stack)
