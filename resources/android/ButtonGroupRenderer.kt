@@ -31,6 +31,7 @@ object ButtonGroupRenderer {
         val serverValue = p.getInt("value")
         val onChangeCb  = p.getCallbackId("on_change")
         val disabled    = p.getBool("disabled")
+        val showCheck   = p.getBool("android_check", true)
         val a11yLabel   = p.getString("a11y_label")
 
         if (options.isEmpty()) return
@@ -81,6 +82,7 @@ object ButtonGroupRenderer {
                     selected = index == selectedIndex,
                     enabled = !disabled,
                     colors = colors,
+                    icon = { if (showCheck) SegmentedButtonDefaults.Icon(index == selectedIndex) },
                     label = { Text(label, fontFamily = nuiDefaultFontFamily()) },
                 )
             }
