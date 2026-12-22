@@ -56,6 +56,7 @@ style and event attributes are on the `layout` page; theming is `digging-deeper/
 | `emoji-picker` | The system emoji chooser; `:visible`, `@change` | `emoji-picker` |
 | `gesture-area` | Drag and pinch written to `SharedValue`s, animated without PHP | `gesture-area` |
 | `canvas`, `rect`, `circle`, `line` | Drawing wrapper and shape primitives | `canvas`, `shapes` |
+| `path` | A line or shape from SVG path data (`d`); can draw itself in or morph with a `SharedValue` | `path` |
 | `webview` | Web content; untrusted-code boundary, last resort | `web-view` |
 | `top-bar` + `top-bar-action`, `bottom-nav` + `bottom-nav-item`, `fab` | Native chrome declared in the screen | `top-bar`, `bottom-nav`, `fab` |
 
@@ -210,7 +211,9 @@ $menu = [
 `animate-layout` on a container (column, row, scroll-view, list) animates what changes between renders: kept children
 slide to their new place, new ones fade in, removed ones fade out. Children are matched by `native:key`, so key them
 with a stable id and keep the container's own key the same. Text- or style-only changes aren't animated. Follows
-Reduce Motion on iOS and the animator scale on Android. In PHP: `->animateLayout()`.
+Reduce Motion on iOS and the animator scale on Android. Set its timing with `layout-duration` (ms), `layout-easing`
+and `layout-delay`. In PHP: `->animateLayout(ms: 300)`. To choose how children come and go, give them `enter` and
+`exit` (see Animations and gestures in the `nativephp-mobile` skill).
 
 ```blade
 <native:scroll-view animate-layout :auto-scroll-to="$focusIndex" :auto-scroll-token="$focusRequest" auto-scroll-animated>
