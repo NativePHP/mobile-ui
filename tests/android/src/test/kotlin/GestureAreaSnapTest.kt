@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import com.nativephp.mobile.ui.nativerender.*
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -66,6 +67,33 @@ class GestureAreaSnapTest {
             drag()
             advanceEventTime(200)
             repeat(3) { moveBy(Offset(0f, 25.dp.toPx())) }
+            up()
+        }
+        compose.runOnIdle { assertEquals(600f, SharedValueStore.valueOf(PanId), 0.01f) }
+    }
+
+    @Test fun motionPhpStartsWhileItSettlesTakesThePanOver() {
+        render()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("node-2").performTouchInput {
+            drag()
+            up()
+        }
+        compose.mainClock.advanceTimeBy(100)
+        compose.runOnUiThread {
+            val settling = SharedValueStore.valueOf(PanId)
+            assertTrue("settling at $settling", settling > 200f && settling < 600f)
+            jumpFromPhp(PanId, to = 40f)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.runOnIdle { assertEquals(40f, SharedValueStore.valueOf(PanId), 0.01f) }
+    }
+
+    @Test fun dragSettlesAgainAfterPhpMovedThePan() {
+        compose.runOnUiThread { jumpFromPhp(PanId, to = 0f) }
+        render()
+        compose.onNodeWithTag("node-2").performTouchInput {
+            drag()
             up()
         }
         compose.runOnIdle { assertEquals(600f, SharedValueStore.valueOf(PanId), 0.01f) }

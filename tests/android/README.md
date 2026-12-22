@@ -30,7 +30,8 @@ stands in for core's: each child is a fixed-size box, clickable like a core
 `GestureAreaSnapTest` drags a snapping pan (`pan-y-snap`) quickly to short of
 halfway. Held still before it lifts, it springs back to 0 rather than flinging
 on with the speed of its last move. Let go while moving, or moving again after
-a pause, it carries on to the far point.
+a pause, it carries on to the far point. A motion PHP starts on the pan while
+it settles takes it over, and the next drag settles as before.
 
 `GestureAreaTriggerTest` pulls a pan with a trigger point (`pan-x-trigger`):
 let go past the point it fires `@trigger` and springs back, short of it or
@@ -52,7 +53,8 @@ tap zooms and aims the bound pans, and a pinch straight after it carries on
 from its zoom. A swipe straight after a double tap back out pages while the
 zoom lands and reports; after a double tap in it pages if it passes slop
 before the zoom's first frame, and once the zoom has room it pans and stops
-the zoom there. The pager
+the zoom there. A motion PHP starts on a pan while the photo glides takes
+that pan over. The pager
 is Compose's `HorizontalPager`, which the production pager renders, and the
 drag to close is `detectVerticalDragGestures`, which a gesture area with a
 lone `pan-y-id` runs: `NodeView` here can't hold a gesture area.

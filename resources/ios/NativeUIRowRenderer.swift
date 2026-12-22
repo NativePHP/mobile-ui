@@ -11,7 +11,7 @@ struct NativeUIRowRenderer: View {
                 direction: FlexDirection.row,
                 justify: node.layout?.justifyContent ?? JustifyContent.start,
                 align: node.layout?.alignItems ?? AlignItems.stretch,
-                gap: CGFloat(node.layout?.gap ?? 0),
+                gap: node.gap,
                 wrap: node.layout?.flexWrap ?? 0,
                 childNodes: node.children
             ) {

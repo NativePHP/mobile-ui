@@ -102,6 +102,10 @@ struct NativeUIGestureAreaRenderer: View {
 
     @State private var dragStartX: CGFloat = 0
     @State private var dragStart: CGFloat = 0
+    // The two-axis drag: whether it has begun, and whether a finger is
+    // down. The second resets itself, on a drag the system cancels too.
+    @State private var dragBegan = false
+    @GestureState private var touching = false
     @ObservedObject private var store = SharedValueStore.shared
     /// The axes a gesture area around this one pans on, such as a drag to
     /// close, which zoomed content keeps its drags from.
@@ -180,6 +184,16 @@ struct NativeUIGestureAreaRenderer: View {
         .modifier(BoundedClip(enabled: bounds.enabled))
         .contentShape(Rectangle())
         .onGeometryChange(for: CGSize.self) { $0.size } action: { areaSize = $0 }
+        // Core puts the node's size around this view, so without a frame of
+        // its own the area would only take touches over its children, where
+        // they are laid out: a card dragged away couldn't be picked up again.
+        // A bounded area measures and clips to its content, and keeps to it.
+        .frame(
+            maxWidth: bounds.enabled ? nil : .infinity,
+            maxHeight: bounds.enabled ? nil : .infinity,
+            alignment: .topLeading
+        )
+        .contentShape(Rectangle())
         // `including: .subviews` disables the drag entirely when no pan
         // binding exists — DragGesture(minimumDistance: 0) recognizes on
         // touch-down and would otherwise starve the swipe recognizers
@@ -188,7 +202,15 @@ struct NativeUIGestureAreaRenderer: View {
         // takes a drag while the zoomed content has room to move.
         .gesture(
             DragGesture(minimumDistance: 0)
+                .updating($touching) { _, touching, _ in touching = true }
                 .onChanged { value in
+                    // From where the values are now: a motion PHP started
+                    // since the last drag has moved them on.
+                    if !dragBegan {
+                        dragBegan = true
+                        if panXId != 0 { dragStartX = store.value(for: panXId) }
+                        if panYId != 0 { dragStart = store.value(for: panYId) }
+                    }
                     if panXId != 0 {
                         store.set(dragStartX + value.translation.width, for: panXId)
                     }
@@ -197,12 +219,14 @@ struct NativeUIGestureAreaRenderer: View {
                     }
                 }
                 .onEnded { value in
-                    if panXId != 0 { dragStartX = store.value(for: panXId) }
-                    if panYId != 0 { dragStart = store.value(for: panYId) }
+                    dragBegan = false
                     reportDragEnd(onDragEnd, translation: value.translation, rest: nil, panXId: panXId, panYId: panYId, pinchId: pinchId, bounds: bounds)
                 },
             including: hasPan && axisPan == nil && !bounds.enabled ? .all : .subviews
         )
+        .onChange(of: touching) { _, down in
+            if !down { dragBegan = false }
+        }
         .modifier(BoundedPanModifier(
             enabled: bounds.enabled && (panXId != 0 || panYId != 0),
             bounds: bounds,
@@ -1133,6 +1157,9 @@ final class NativeUIPanSettle: NSObject {
     /// each comes to rest, and the frame the glide last stepped to.
     private var glides: [NativeUIPanGlide] = []
     private var rests: [Int: CGFloat] = [:]
+    /// How many motions PHP had started on each value when this began to
+    /// move it. One more, say from a `@dragEnd` handler, and it's PHP's.
+    private var motions: [Int: Int] = [:]
     private var steppedTo: CFTimeInterval = 0
 
     /// Lets the content go after a drag (see NativeUIPanGlide), and returns
@@ -1145,6 +1172,7 @@ final class NativeUIPanSettle: NSObject {
         guard !moving.isEmpty else { return rests }
         glides = moving
         self.rests = rests
+        hold(moving.map(\.id))
         steppedTo = CACurrentMediaTime()
         let link = CADisplayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
@@ -1166,6 +1194,7 @@ final class NativeUIPanSettle: NSObject {
             landed?()
             return
         }
+        hold(self.moves.map(\.id))
         self.zoomingTo = zoomingTo
         self.landed = landed
         startedAt = CACurrentMediaTime()
@@ -1183,8 +1212,21 @@ final class NativeUIPanSettle: NSObject {
         rests = [:]
     }
 
+    private func hold(_ ids: [Int]) {
+        motions = Dictionary(uniqueKeysWithValues: Set(ids).map { ($0, SharedValueStore.shared.motionCount(for: $0)) })
+    }
+
+    private func isTaken(_ id: Int) -> Bool {
+        SharedValueStore.shared.motionCount(for: id) != motions[id]
+    }
+
     @objc private func step(_ link: CADisplayLink) {
         if !glides.isEmpty {
+            glides.removeAll { isTaken($0.id) }
+            guard !glides.isEmpty else {
+                stop()
+                return
+            }
             let dt = CGFloat(min(0.05, max(0, link.targetTimestamp - steppedTo)))
             steppedTo = link.targetTimestamp
             for index in glides.indices where !glides[index].done {
@@ -1194,6 +1236,11 @@ final class NativeUIPanSettle: NSObject {
                 SharedValueStore.shared.set(axis.done ? rests[axis.id] ?? axis.position : axis.position, for: axis.id)
             }
             if glides.allSatisfy(\.done) { stop() }
+            return
+        }
+        moves.removeAll { isTaken($0.id) }
+        guard !moves.isEmpty else {
+            stop()
             return
         }
         let progress = min(1, (link.targetTimestamp - startedAt) / Self.duration)

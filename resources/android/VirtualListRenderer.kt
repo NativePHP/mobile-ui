@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.nativephp.mobile.ui.nativerender.NativeElementBridge
 import com.nativephp.mobile.ui.nativerender.NativeUINode
 import com.nativephp.mobile.ui.nativerender.NodeView
+import com.nativephp.mobile.ui.nativerender.SharedValueScrollEffect
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -60,6 +61,7 @@ object VirtualListRenderer {
         }
 
         val scrollState = rememberLazyListState()
+        SharedValueScrollEffect(node, scrollState)
 
         if (cbId != 0 && count > 0) {
             LaunchedEffect(scrollState, count, overscan, windowFrom, windowTo) {

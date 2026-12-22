@@ -53,6 +53,7 @@ import com.nativephp.mobile.ui.nativerender.ColorParser
 import com.nativephp.mobile.ui.nativerender.NativeElementBridge
 import com.nativephp.mobile.ui.nativerender.NativeUINode
 import com.nativephp.mobile.ui.nativerender.NodeView
+import com.nativephp.mobile.ui.nativerender.SharedValueScrollEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -76,6 +77,7 @@ object ListRenderer {
         val onScrollEndCb = node.props.getCallbackId("on_scroll_end")
 
         val scrollState = rememberLazyListState()
+        SharedValueScrollEffect(node, scrollState, horizontal)
         // Set when this list is a page of a pager with a header, which the
         // list draws above its rows (see PagerHeader).
         val pagerHeader = if (horizontal) null else LocalPagerHeader.current

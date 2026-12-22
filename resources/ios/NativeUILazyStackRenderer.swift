@@ -31,7 +31,7 @@ struct NativeUILazyStackRenderer: View {
 
     var body: some View {
         let children = node.children
-        let spacing = CGFloat(node.layout?.gap ?? 0)
+        let spacing = node.gap
         let showsIndicators = node.props.getBool("shows_indicators", default: true)
         let contentPadding = EdgeInsets(
             top: CGFloat(node.props.getFloat("content_padding_top", default: 0)),
@@ -64,6 +64,7 @@ struct NativeUILazyStackRenderer: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .modifier(ScrollViewBackgroundModifier(node: node))
+        .modifier(SharedValueScrollModifier(node: node))
     }
 
     /// Built from the geometry alone, so it captures nothing of the stack.

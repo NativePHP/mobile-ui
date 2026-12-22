@@ -43,7 +43,7 @@ struct NativeUIScrollViewRenderer: View {
     var body: some View {
         let horizontal = node.props.getBool("horizontal")
         let showsIndicators = node.props.getBool("shows_indicators", default: true)
-        let spacing = CGFloat(node.layout?.gap ?? 0)
+        let spacing = node.gap
         let axis = node.props.getString("axis", default: "")
         // An explicit `auto_scroll_to` wins over `scroll-anchor="bottom"`.
         // Both drive the same ScrollViewReader, so letting them run together
@@ -97,6 +97,7 @@ struct NativeUIScrollViewRenderer: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(ScrollViewBackgroundModifier(node: node))
+            .modifier(SharedValueScrollModifier(node: node))
         } else if horizontal {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: showsIndicators) {
@@ -120,6 +121,7 @@ struct NativeUIScrollViewRenderer: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(ScrollViewBackgroundModifier(node: node))
+            .modifier(SharedValueScrollModifier(node: node))
         } else if hasFillHeightChild {
             // A `fill` / `h-full` child asked to be at least as tall as the
             // VIEWPORT — the "short screen centred, still scrolls when the
@@ -232,6 +234,7 @@ struct NativeUIScrollViewRenderer: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(ScrollViewBackgroundModifier(node: node))
+            .modifier(SharedValueScrollModifier(node: node))
             .modifier(NativeUIScrollEdgeExtension())
             // The view runs under the home indicator, as the screen does,
             // while a bottom bar sits above it. With the keyboard down, end

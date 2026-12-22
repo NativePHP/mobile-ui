@@ -22,7 +22,7 @@ struct NativeUITextRenderer: View {
     @ViewBuilder
     private var leafBody: some View {
         let p = node.props
-        let text = applyTransform(p.getString("text"), p.getInt("text_transform"))
+        let text = applyTransform(SharedValueStore.shared.boundText(in: p) ?? p.getString("text"), p.getInt("text_transform"))
         let fontSize = resolvedFontSize(p, default: 16)
         let fontWeight = resolveFontWeight(p.getInt("font_weight"))
         let fontDesign = resolveFontDesign(p.getInt("font_family"))
@@ -37,7 +37,8 @@ struct NativeUITextRenderer: View {
         // one (theme classes auto-emit a `dark` companion). Fall through to
         // the light value otherwise — matches NodeStyleModifier's bg/border
         // dark resolution semantics.
-        let color: Int = (colorScheme == .dark && darkArgb != 0) ? darkArgb : lightArgb
+        let color: Int = SharedValueStore.shared.boundColor("color", in: p, initial: lightArgb)
+            ?? ((colorScheme == .dark && darkArgb != 0) ? darkArgb : lightArgb)
         // 0 = no colour set: `.primary`, for the fill, the decorations and
         // the outline alike.
         let textColor: Color = color == 0 ? .primary : Color(argb: color)
@@ -47,7 +48,7 @@ struct NativeUITextRenderer: View {
         let isItalic = p.getInt("font_style") == 1
         let isUnderline = p.getInt("underline") == 1
         let isStrikethrough = p.getInt("line_through") == 1
-        let letterSpacingEm = p.getFloat("letter_spacing", default: 0)
+        let letterSpacingEm = bound("letter_spacing", in: p) ?? p.getFloat("letter_spacing", default: 0)
         let outlineWidth = CGFloat(p.getFloat("text_outline", default: 0))
         let lineSpacingValue = NativeUIFontResolver.lineSpacing(
             px: p.getFloat("line_height_px", default: 0),
@@ -228,9 +229,15 @@ struct NativeUITextRenderer: View {
         }
     }
 
+    /// The number of a shared value bound to a prop, nil without one.
+    private func bound(_ prop: String, in p: GenericProps) -> Float? {
+        SharedValueStore.shared.bound(prop, in: p).map { Float($0) }
+    }
+
     /// `font_size`, or `dark_font_size` when the system is dark and one was
     /// sent (`dark:text-2xl`, `:dark="['fontSize' => …]"`).
     private func resolvedFontSize(_ p: GenericProps, default fallback: Float) -> Float {
+        if let size = bound("font_size", in: p) { return max(1, size) }
         if colorScheme == .dark {
             let dark = p.getFloat("dark_font_size", default: 0)
             if dark > 0 { return dark }
@@ -251,8 +258,12 @@ struct NativeUITextRenderer: View {
         ctx.fontName = p.getString("font_name", default: inherited.fontName)
         ctx.colorArgb = p.getColor("color", default: inherited.colorArgb)
         ctx.darkColorArgb = p.getColor("dark_color", default: inherited.darkColorArgb)
+        if let bound = SharedValueStore.shared.boundColor("color", in: p, initial: ctx.colorArgb) {
+            ctx.colorArgb = bound
+            ctx.darkColorArgb = 0
+        }
         ctx.italic = p.getInt("font_style", default: inherited.italic ? 1 : 0) == 1
-        ctx.letterSpacingEm = p.getFloat("letter_spacing", default: inherited.letterSpacingEm)
+        ctx.letterSpacingEm = bound("letter_spacing", in: p) ?? p.getFloat("letter_spacing", default: inherited.letterSpacingEm)
         ctx.textTransform = p.getInt("text_transform", default: inherited.textTransform)
         ctx.outlineWidth = p.getFloat("text_outline", default: inherited.outlineWidth)
 
@@ -263,7 +274,7 @@ struct NativeUITextRenderer: View {
             ctx.pressNodeId = node.id
         }
 
-        let ownText = p.getString("text")
+        let ownText = SharedValueStore.shared.boundText(in: p) ?? p.getString("text")
         if !ownText.isEmpty {
             var run = makeRun(ownText, node: node, ctx: ctx)
 

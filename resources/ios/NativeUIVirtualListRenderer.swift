@@ -42,6 +42,7 @@ struct NativeUIVirtualListRenderer: View {
         }()
 
         VirtualListBody(
+            node: node,
             count: count,
             windowFrom: windowFrom,
             windowTo: windowTo,
@@ -63,6 +64,7 @@ struct NativeUIVirtualListRenderer: View {
 /// Separating the body into a real View lets us own `@StateObject` for
 /// the debouncer without rebuilding it every parent render.
 private struct VirtualListBody: View {
+    let node: NativeUINode
     let count: Int
     let windowFrom: Int
     let windowTo: Int
@@ -106,6 +108,7 @@ private struct VirtualListBody: View {
             }
         }
         .listStyle(.plain)
+        .modifier(SharedValueScrollModifier(node: node))
         // Each slot's id is its index, so the row to open at is its own id.
         .modifier(ListAutoScrollModifier(
             request: autoScrollTo,

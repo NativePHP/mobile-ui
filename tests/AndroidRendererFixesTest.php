@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Str;
+
 /**
  * Source checks for Android renderer fixes that have no PHP side to drive:
  * the attribute already reached the wire, and the renderer ignored it.
@@ -25,6 +27,16 @@ it('sends bare text input changes through the sync-mode dispatcher, capped at ma
     expect(androidSource('TextInputShared.kt'))
         ->not->toContain('val dispatchChange')
         ->not->toContain('val dispatchSubmit');
+});
+
+it('keeps the authored size of a stack child that is larger than the stack', function () {
+    $stack = Str::between(androidSource('ContainerRenderers.kt'), 'object StackRenderer', 'object PressableRenderer');
+
+    // Modifier.width and height cut a child down to the space there is.
+    expect($stack)
+        ->toContain('childMod = childMod.ownSize(')
+        ->not->toContain('childMod.width(')
+        ->not->toContain('childMod.height(');
 });
 
 it('puts sandboxed Android web views in their own profile when the WebView supports it', function () {
@@ -116,6 +128,8 @@ it('sizes Android text from dark_font_size in dark mode, on leaf text and nested
 
     expect(substr_count($source, 'val darkFontSize = if (isDark) p.getFloat("dark_font_size", 0f) else 0f'))->toBe(3)
         ->and($source)
-        ->toContain('val fontSize = if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", 16f)')
+        // A size that follows a shared value comes first.
+        ->toContain('val fontSize = SharedValueStore.bound("font_size", p, p.getFloat("font_size", 16f))?.coerceAtLeast(1f)')
+        ->toContain('?: if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", 16f)')
         ->toContain('fontSize = if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", inherited.fontSize)');
 });

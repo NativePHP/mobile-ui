@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -97,9 +103,6 @@ object StackRenderer {
                 if (layout != null) {
                     if (layout.widthMode == SizeMode.FILL) childMod = childMod.fillMaxWidth()
                     if (layout.heightMode == SizeMode.FILL) childMod = childMod.fillMaxHeight()
-                    if (layout.widthMode == SizeMode.FIXED && layout.width > 0f) childMod = childMod.width(layout.width.dp)
-                    if (layout.heightMode == SizeMode.FIXED && layout.height > 0f) childMod = childMod.height(layout.height.dp)
-
                     // Absolute children pin to the stack's edges by inset —
                     // the docs-blessed "layer a badge over an icon" pattern.
                     // Same anchor convention as the iOS stack renderer: +0.0
@@ -107,6 +110,7 @@ object StackRenderer {
                     // `-right-8` bleed), and IEEE -0.0 is an authored explicit
                     // zero (`bottom-0`), which anchors to that edge too. When
                     // both edges are authored, left/top win (CSS precedence).
+                    var hang: Alignment = Alignment.Center
                     if (layout.positionType == PositionType.ABSOLUTE) {
                         val left = layout.positionLeft
                         val top = layout.positionTop
@@ -126,10 +130,46 @@ object StackRenderer {
                         val offsetX = if (anchorEnd) (-right).dp else left.dp
                         val offsetY = if (anchorBottom) (-bottom).dp else top.dp
                         childMod = childMod.align(anchor).offset(x = offsetX, y = offsetY)
+                        hang = anchor
                     }
+
+                    childMod = childMod.ownSize(
+                        width = layout.width.takeIf { layout.widthMode == SizeMode.FIXED && it > 0f && !child.props.has("width_sv") },
+                        height = layout.height.takeIf { layout.heightMode == SizeMode.FIXED && it > 0f && !child.props.has("height_sv") },
+                        hang = hang,
+                    )
                 }
                 NodeView(node = child, overrideModifier = childMod)
             }
+        }
+    }
+}
+
+/**
+ * An authored size, kept when the parent is smaller. `Modifier.width` would
+ * cut a `w-[700]` picture down to the stack; here it hangs over the edges, as
+ * in CSS and on iOS. [hang] is where it stays put: both edges take as much
+ * from the center, and only the far one from a corner.
+ */
+private fun Modifier.ownSize(width: Float?, height: Float?, hang: Alignment): Modifier {
+    if (width == null && height == null) return this
+
+    return layout { measurable, constraints ->
+        val w = width?.dp?.roundToPx()
+        val h = height?.dp?.roundToPx()
+        val placeable = measurable.measure(
+            constraints.copy(
+                minWidth = w ?: constraints.minWidth,
+                maxWidth = w ?: constraints.maxWidth,
+                minHeight = h ?: constraints.minHeight,
+                maxHeight = h ?: constraints.maxHeight,
+            )
+        )
+        val size = IntSize(placeable.width, placeable.height)
+        // The stack only hears of what fits, or it would center the rest.
+        val fits = IntSize(constraints.constrainWidth(size.width), constraints.constrainHeight(size.height))
+        layout(fits.width, fits.height) {
+            placeable.place(hang.align(size, fits, LayoutDirection.Ltr))
         }
     }
 }
@@ -456,8 +496,10 @@ object LazyGridRenderer {
     @Composable
     fun Render(node: NativeUINode, modifier: Modifier) {
         val columns = node.props.getInt("columns", default = 2).coerceAtLeast(1)
-        val gap = node.props.getFloat("gap", default = 0f).dp
+        val gap = (SharedValueStore.bound("gap", node.props) ?: node.props.getFloat("gap", default = 0f)).coerceAtLeast(0f).dp
         val horizontal = node.props.getBool("horizontal")
+        val gridState = rememberLazyGridState()
+        SharedValueScrollEffect(node, gridState)
 
         // Screen scroll views are LazyColumns, so a grid nested in one is
         // measured with an infinite max on its MAIN axis — the lazy grids
@@ -471,6 +513,7 @@ object LazyGridRenderer {
                 if (constraints.hasBoundedWidth) {
                     LazyHorizontalGrid(
                         rows = GridCells.Fixed(columns),
+                        state = gridState,
                         horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalArrangement = Arrangement.spacedBy(gap),
                         modifier = Modifier.fillMaxSize(),
@@ -494,6 +537,7 @@ object LazyGridRenderer {
                 if (constraints.hasBoundedHeight) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
+                        state = gridState,
                         horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalArrangement = Arrangement.spacedBy(gap),
                         modifier = Modifier.fillMaxSize(),
@@ -615,9 +659,9 @@ private fun autoScrollToken(node: NativeUINode): String =
  * a removed one fades out. Without it the row is composed exactly as before.
  */
 @Composable
-private fun LazyItemScope.ScrollRow(animate: Boolean, content: @Composable () -> Unit) {
+private fun LazyItemScope.ScrollRow(animate: Boolean, props: GenericProps, content: @Composable () -> Unit) {
     if (animate) {
-        Box(Modifier.animateItem()) { content() }
+        Box(Modifier.animateItem(placementSpec = layoutPlacementSpec(props))) { content() }
     } else {
         content()
     }
@@ -687,10 +731,11 @@ object ScrollViewRenderer {
         // containers, but a lazy list places its own items, so the gap has
         // to become the list's arrangement here or it is dropped. iOS already
         // reads the same layout gap into its LazyVStack/LazyHStack spacing.
-        val gap = (node.layout?.gap ?: 0f).dp
+        val gap = node.gap.dp
 
         if (horizontal) {
             val rowState = rememberLazyListState()
+            SharedValueScrollEffect(node, rowState, horizontal = true)
 
             AutoScrollToEffect(autoScrollRequest(node), autoScrollTarget, rowState, null, autoScrollToken, autoScrollAnimated)
 
@@ -700,7 +745,7 @@ object ScrollViewRenderer {
                 horizontalArrangement = Arrangement.spacedBy(gap),
             ) {
                 items(node.children, key = { it.id }) { child ->
-                    ScrollRow(animateRows) { NodeView(node = child) }
+                    ScrollRow(animateRows, node.props) { NodeView(node = child) }
                 }
             }
         } else {
@@ -726,6 +771,7 @@ object ScrollViewRenderer {
             val stickBottom = autoScrollRequest(node) < 0 &&
                 node.props.getString("scroll_anchor", "") == "bottom"
             val listState = rememberLazyListState()
+            SharedValueScrollEffect(node, listState)
             val didInitialScroll = remember { mutableStateOf(false) }
             val contentSignal = if (stickBottom) totalDescendants(node) else 0
             // Null unless the screen's top bar collapses on scroll.
@@ -809,7 +855,7 @@ object ScrollViewRenderer {
                                 var childMod: Modifier = Modifier.heightIn(min = viewport)
                                 when (layout.widthMode) {
                                     SizeMode.FILL -> childMod = childMod.fillMaxWidth()
-                                    SizeMode.FIXED -> if (layout.width > 0f) {
+                                    SizeMode.FIXED -> if (layout.width > 0f && !child.props.has("width_sv")) {
                                         childMod = childMod.width(layout.width.dp)
                                     }
                                     SizeMode.PERCENT -> if (layout.width > 0f) {
@@ -818,9 +864,9 @@ object ScrollViewRenderer {
                                         )
                                     }
                                 }
-                                ScrollRow(animateRows) { NodeView(node = child, overrideModifier = childMod) }
+                                ScrollRow(animateRows, node.props) { NodeView(node = child, overrideModifier = childMod) }
                             } else {
-                                ScrollRow(animateRows) { NodeView(node = child) }
+                                ScrollRow(animateRows, node.props) { NodeView(node = child) }
                             }
                         }
                     }
@@ -832,7 +878,7 @@ object ScrollViewRenderer {
                     verticalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     items(node.children, key = { it.id }) { child ->
-                        ScrollRow(animateRows) { NodeView(node = child) }
+                        ScrollRow(animateRows, node.props) { NodeView(node = child) }
                     }
                 }
             }

@@ -3,6 +3,7 @@ package com.nativephp.plugins.native_ui.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import com.nativephp.mobile.ui.nativerender.NativeElementBridge
 import com.nativephp.mobile.ui.nativerender.NativeUINode
 import com.nativephp.mobile.ui.nativerender.NodeView
+import com.nativephp.mobile.ui.nativerender.SharedValueScrollEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -62,7 +64,9 @@ object RefreshableRenderer {
             },
             modifier = modifier.fillMaxSize(),
         ) {
-            LazyColumn {
+            val listState = rememberLazyListState()
+            SharedValueScrollEffect(node, listState)
+            LazyColumn(state = listState) {
                 items(node.children, key = { it.id }) { child ->
                     NodeView(node = child)
                 }

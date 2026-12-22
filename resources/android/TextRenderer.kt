@@ -32,7 +32,9 @@ import androidx.compose.ui.unit.sp
 import com.nativephp.mobile.ui.nativerender.KeyboardFocusPolicy
 import com.nativephp.mobile.ui.nativerender.NativeUIBridge
 import com.nativephp.mobile.ui.nativerender.NativeUINode
+import com.nativephp.mobile.ui.nativerender.SharedValueStore
 import com.nativephp.mobile.ui.nativerender.argbToComposeColor
+import com.nativephp.mobile.ui.nativerender.boundText
 import com.nativephp.plugins.native_ui.NativeUITheme
 
 object TextRenderer {
@@ -51,12 +53,15 @@ object TextRenderer {
     @Composable
     private fun RenderLeaf(node: NativeUINode, modifier: Modifier) {
         val p = node.props
-        val text = applyTransform(p.getString("text"), p.getInt("text_transform"))
+        // Read here, so a text that counts along with a shared value composes
+        // only itself.
+        val text = applyTransform(SharedValueStore.boundText(p) ?: p.getString("text"), p.getInt("text_transform"))
         val isDark = isSystemInDarkTheme()
         // `dark:text-2xl` / `:dark="['fontSize' => 28]"` sends `dark_font_size`,
         // which takes over from `font_size` in dark mode.
         val darkFontSize = if (isDark) p.getFloat("dark_font_size", 0f) else 0f
-        val fontSize = if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", 16f)
+        val fontSize = SharedValueStore.bound("font_size", p, p.getFloat("font_size", 16f))?.coerceAtLeast(1f)
+            ?: if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", 16f)
         val fontWeight = resolveFontWeight(p.getInt("font_weight"))
         val fontStyle = resolveFontStyle(p.getInt("font_style"))
         val fontName = p.getString("font_name")
@@ -65,7 +70,7 @@ object TextRenderer {
             ?: resolveFontFamily(p.getInt("font_family"))
             ?: nuiThemeDefaultFontFamily(LocalContext.current)
         val textDecoration = resolveDecoration(p.getInt("underline"), p.getInt("line_through"))
-        val letterSpacingEm = p.getFloat("letter_spacing", 0f)
+        val letterSpacingEm = SharedValueStore.bound("letter_spacing", p) ?: p.getFloat("letter_spacing", 0f)
         val outlineWidth = p.getFloat("text_outline", 0f)
         val density = LocalDensity.current.density
         val lineHeight = nuiLineHeightUnit(p.getFloat("line_height_px", 0f), p.getFloat("line_height", 0f), fontSize)
@@ -78,7 +83,8 @@ object TextRenderer {
         // an explicit color class takes the theme's onSurface, which follows
         // the system dark mode. The vendor default of pure black was invisible
         // on dark surfaces — the same defect the iOS renderer had.
-        val textArgb = if (darkColor != 0) darkColor else p.getColor("color", 0)
+        val textArgb = SharedValueStore.boundColor("color", p, p.getColor("color", 0))
+            ?: if (darkColor != 0) darkColor else p.getColor("color", 0)
         val theme = if (isDark) NativeUITheme.dark else NativeUITheme.light
         Text(
             text = text,
@@ -198,13 +204,14 @@ private fun AnnotatedString.Builder.appendTextRuns(node: NativeUINode, inherited
     // dark mode a run's own `dark_font_size` beats its `font_size`; a run
     // without either inherits the size its parent resolved, dark or not.
     val darkFontSize = if (isDark) p.getFloat("dark_font_size", 0f) else 0f
+    val boundColor = SharedValueStore.boundColor("color", p, p.getColor("color", 0))
     val ctx = RunCtx(
         fontSize = if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", inherited.fontSize),
         fontWeightInt = p.getInt("font_weight", inherited.fontWeightInt),
         fontFamilyInt = p.getInt("font_family", inherited.fontFamilyInt),
         fontName = p.getString("font_name", inherited.fontName),
-        colorArgb = p.getColor("color", inherited.colorArgb),
-        darkColorArgb = p.getColor("dark_color", inherited.darkColorArgb),
+        colorArgb = boundColor ?: p.getColor("color", inherited.colorArgb),
+        darkColorArgb = if (boundColor != null) 0 else p.getColor("dark_color", inherited.darkColorArgb),
         italic = p.getInt("font_style", if (inherited.italic) 1 else 0) == 1,
         letterSpacingEm = p.getFloat("letter_spacing", inherited.letterSpacingEm),
         textTransform = p.getInt("text_transform", inherited.textTransform),

@@ -12,7 +12,7 @@ struct NativeUILazyGridRenderer: View {
 
     var body: some View {
         let columns = max(1, node.props.getInt("columns", default: 2))
-        let gap = CGFloat(node.props.getFloat("gap", default: 0))
+        let gap = max(0, SharedValueStore.shared.bound("gap", in: node.props) ?? CGFloat(node.props.getFloat("gap", default: 0)))
         let horizontal = node.props.getBool("horizontal")
         // Unlike scroll-view, the grid's historical default is HIDDEN —
         // `shows_indicators: true` opts long grids into a position cue.
@@ -34,6 +34,7 @@ struct NativeUILazyGridRenderer: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .modifier(SharedValueScrollModifier(node: node))
         } else {
             ScrollView(.vertical, showsIndicators: showsIndicators) {
                 LazyVGrid(columns: tracks, spacing: gap) {
@@ -43,6 +44,7 @@ struct NativeUILazyGridRenderer: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .modifier(SharedValueScrollModifier(node: node))
         }
     }
 }
