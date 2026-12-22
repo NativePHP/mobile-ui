@@ -30,8 +30,9 @@ struct NativeUIModalRenderer: View {
     }
 }
 
-/// What a modal draws: the close row when it's dismissible, then its
-/// children, on the theme's background.
+/// What a modal draws: the close row when it's dismissible and wants one
+/// (`close_button`, default true), then its children, on the theme's
+/// background.
 private struct NativeUIModalContent: View {
     let node: NativeUINode
     let children: [NativeUINode]
@@ -41,7 +42,8 @@ private struct NativeUIModalContent: View {
 
     var body: some View {
         let theme = themeStore.resolve(for: colorScheme)
-        let dismissible = node.props.getBool("dismissible", default: true)
+        let closeButton = node.props.getBool("dismissible", default: true)
+            && node.props.getBool("close_button", default: true)
         let onDismissCb = node.props.getCallbackId("on_dismiss")
         let nodeId = node.id
 
@@ -52,7 +54,7 @@ private struct NativeUIModalContent: View {
         }
 
         VStack(spacing: 0) {
-            if dismissible {
+            if closeButton {
                 HStack {
                     Spacer()
                     Button(action: fireDismiss) {
