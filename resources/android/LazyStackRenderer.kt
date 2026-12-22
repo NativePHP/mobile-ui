@@ -44,7 +44,7 @@ object LazyStackRenderer {
     @Composable
     fun Render(node: NativeUINode, modifier: Modifier) {
         val children = node.children
-        val gap = (node.layout?.gap ?: 0f).dp
+        val gap = node.gap.dp
         val contentPadding = PaddingValues(
             start = node.props.getFloat("content_padding_left").dp,
             top = node.props.getFloat("content_padding_top").dp,

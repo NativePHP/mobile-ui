@@ -496,7 +496,7 @@ object LazyGridRenderer {
     @Composable
     fun Render(node: NativeUINode, modifier: Modifier) {
         val columns = node.props.getInt("columns", default = 2).coerceAtLeast(1)
-        val gap = node.props.getFloat("gap", default = 0f).dp
+        val gap = (SharedValueStore.bound("gap", node.props) ?: node.props.getFloat("gap", default = 0f)).coerceAtLeast(0f).dp
         val horizontal = node.props.getBool("horizontal")
         val gridState = rememberLazyGridState()
         SharedValueScrollEffect(node, gridState)
@@ -659,9 +659,9 @@ private fun autoScrollToken(node: NativeUINode): String =
  * a removed one fades out. Without it the row is composed exactly as before.
  */
 @Composable
-private fun LazyItemScope.ScrollRow(animate: Boolean, content: @Composable () -> Unit) {
+private fun LazyItemScope.ScrollRow(animate: Boolean, props: GenericProps, content: @Composable () -> Unit) {
     if (animate) {
-        Box(Modifier.animateItem()) { content() }
+        Box(Modifier.animateItem(placementSpec = layoutPlacementSpec(props))) { content() }
     } else {
         content()
     }
@@ -731,7 +731,7 @@ object ScrollViewRenderer {
         // containers, but a lazy list places its own items, so the gap has
         // to become the list's arrangement here or it is dropped. iOS already
         // reads the same layout gap into its LazyVStack/LazyHStack spacing.
-        val gap = (node.layout?.gap ?: 0f).dp
+        val gap = node.gap.dp
 
         if (horizontal) {
             val rowState = rememberLazyListState()
@@ -745,7 +745,7 @@ object ScrollViewRenderer {
                 horizontalArrangement = Arrangement.spacedBy(gap),
             ) {
                 items(node.children, key = { it.id }) { child ->
-                    ScrollRow(animateRows) { NodeView(node = child) }
+                    ScrollRow(animateRows, node.props) { NodeView(node = child) }
                 }
             }
         } else {
@@ -864,9 +864,9 @@ object ScrollViewRenderer {
                                         )
                                     }
                                 }
-                                ScrollRow(animateRows) { NodeView(node = child, overrideModifier = childMod) }
+                                ScrollRow(animateRows, node.props) { NodeView(node = child, overrideModifier = childMod) }
                             } else {
-                                ScrollRow(animateRows) { NodeView(node = child) }
+                                ScrollRow(animateRows, node.props) { NodeView(node = child) }
                             }
                         }
                     }
@@ -878,7 +878,7 @@ object ScrollViewRenderer {
                     verticalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     items(node.children, key = { it.id }) { child ->
-                        ScrollRow(animateRows) { NodeView(node = child) }
+                        ScrollRow(animateRows, node.props) { NodeView(node = child) }
                     }
                 }
             }

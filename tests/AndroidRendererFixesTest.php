@@ -128,6 +128,8 @@ it('sizes Android text from dark_font_size in dark mode, on leaf text and nested
 
     expect(substr_count($source, 'val darkFontSize = if (isDark) p.getFloat("dark_font_size", 0f) else 0f'))->toBe(3)
         ->and($source)
-        ->toContain('val fontSize = if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", 16f)')
+        // A size that follows a shared value comes first.
+        ->toContain('val fontSize = SharedValueStore.bound("font_size", p, p.getFloat("font_size", 16f))?.coerceAtLeast(1f)')
+        ->toContain('?: if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", 16f)')
         ->toContain('fontSize = if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", inherited.fontSize)');
 });

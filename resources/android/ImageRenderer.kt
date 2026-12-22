@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
@@ -27,7 +26,7 @@ import coil3.size.SizeResolver
 import coil3.toBitmap
 import com.nativephp.mobile.ui.nativerender.NativeUINode
 import com.nativephp.mobile.ui.nativerender.argbToComposeColor
-import com.nativephp.mobile.ui.nativerender.nodeShape
+import com.nativephp.mobile.ui.nativerender.nodeClip
 import kotlin.math.roundToInt
 
 object ImageRenderer {
@@ -85,8 +84,8 @@ object ImageRenderer {
         // ride the props bag as `radius_tl` etc. with no uniform radius to
         // fall back on, which is why they count as "has a radius" here.
         val sizedModifier = modifier.sizeFromAspectRatio { aspectRatio }
-        val clippedModifier = if (radius > 0f || p.has("radius_tl")) {
-            sizedModifier.clip(nodeShape(radius, p))
+        val clippedModifier = if (radius > 0f || p.has("radius_tl") || p.has("border-radius_sv")) {
+            sizedModifier.nodeClip(radius, p)
         } else sizedModifier
         val imgModifier = if (ref.isEmpty()) clippedModifier else {
             clippedModifier

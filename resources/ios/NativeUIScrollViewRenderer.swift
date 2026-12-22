@@ -43,7 +43,7 @@ struct NativeUIScrollViewRenderer: View {
     var body: some View {
         let horizontal = node.props.getBool("horizontal")
         let showsIndicators = node.props.getBool("shows_indicators", default: true)
-        let spacing = CGFloat(node.layout?.gap ?? 0)
+        let spacing = node.gap
         let axis = node.props.getString("axis", default: "")
         // An explicit `auto_scroll_to` wins over `scroll-anchor="bottom"`.
         // Both drive the same ScrollViewReader, so letting them run together

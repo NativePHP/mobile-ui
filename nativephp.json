@@ -134,6 +134,14 @@
             "self_closing": true
         },
         {
+            "type": "path",
+            "element": "Native\\Mobile\\Edge\\Elements\\Path",
+            "blade": "Native\\Mobile\\Edge\\Components\\Path",
+            "android_renderer": "com.nativephp.plugins.native_ui.ui.PathRenderer",
+            "ios_renderer": "NativeUIPathRenderer",
+            "self_closing": true
+        },
+        {
             "type": "top_bar",
             "element": "Native\\Mobile\\Edge\\Elements\\TopBar",
             "blade": "Native\\Mobile\\Edge\\Components\\TopBar",

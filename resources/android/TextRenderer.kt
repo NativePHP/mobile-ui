@@ -34,6 +34,7 @@ import com.nativephp.mobile.ui.nativerender.NativeUIBridge
 import com.nativephp.mobile.ui.nativerender.NativeUINode
 import com.nativephp.mobile.ui.nativerender.SharedValueStore
 import com.nativephp.mobile.ui.nativerender.argbToComposeColor
+import com.nativephp.mobile.ui.nativerender.boundText
 import com.nativephp.plugins.native_ui.NativeUITheme
 
 object TextRenderer {
@@ -52,12 +53,15 @@ object TextRenderer {
     @Composable
     private fun RenderLeaf(node: NativeUINode, modifier: Modifier) {
         val p = node.props
-        val text = applyTransform(p.getString("text"), p.getInt("text_transform"))
+        // Read here, so a text that counts along with a shared value composes
+        // only itself.
+        val text = applyTransform(SharedValueStore.boundText(p) ?: p.getString("text"), p.getInt("text_transform"))
         val isDark = isSystemInDarkTheme()
         // `dark:text-2xl` / `:dark="['fontSize' => 28]"` sends `dark_font_size`,
         // which takes over from `font_size` in dark mode.
         val darkFontSize = if (isDark) p.getFloat("dark_font_size", 0f) else 0f
-        val fontSize = if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", 16f)
+        val fontSize = SharedValueStore.bound("font_size", p, p.getFloat("font_size", 16f))?.coerceAtLeast(1f)
+            ?: if (darkFontSize > 0f) darkFontSize else p.getFloat("font_size", 16f)
         val fontWeight = resolveFontWeight(p.getInt("font_weight"))
         val fontStyle = resolveFontStyle(p.getInt("font_style"))
         val fontName = p.getString("font_name")
@@ -66,7 +70,7 @@ object TextRenderer {
             ?: resolveFontFamily(p.getInt("font_family"))
             ?: nuiThemeDefaultFontFamily(LocalContext.current)
         val textDecoration = resolveDecoration(p.getInt("underline"), p.getInt("line_through"))
-        val letterSpacingEm = p.getFloat("letter_spacing", 0f)
+        val letterSpacingEm = SharedValueStore.bound("letter_spacing", p) ?: p.getFloat("letter_spacing", 0f)
         val outlineWidth = p.getFloat("text_outline", 0f)
         val density = LocalDensity.current.density
         val lineHeight = nuiLineHeightUnit(p.getFloat("line_height_px", 0f), p.getFloat("line_height", 0f), fontSize)
