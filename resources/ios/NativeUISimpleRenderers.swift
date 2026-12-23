@@ -149,25 +149,73 @@ struct NativeUICircleRenderer: View {
     }
 }
 
+/// `<native:line>`: a stroke from `from` to `to`, or a rule across the full
+/// width when PHP sends neither.
+///
+/// The points are in the line's own coordinates, from its top left corner,
+/// and nothing scales them. The line is as big as it takes to hold both, and
+/// never thinner than its stroke, so a level or upright line still gets room.
 struct NativeUILineRenderer: View {
     let node: NativeUINode
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        // `dark:border-*` (and a `border-theme-*` token's dark value) replaces
-        // the stroke colour in dark mode.
-        let darkBorder = colorScheme == .dark ? node.props.getColor("dark_border_color", default: 0) : 0
-        let borderArgb = darkBorder != 0 ? darkBorder : (node.style?.borderColor ?? 0)
-        let color: Color = borderArgb != 0 ? Color(argb: borderArgb) : Color(uiColor: .separator)
-        // PHP sends a `border-*` colour without a width (only `border-theme-*`
-        // implies 1), which packs as 0. A line with no width is 1pt.
-        let authoredWidth = CGFloat(node.style?.borderWidth ?? 0)
-        let width = authoredWidth > 0 ? authoredWidth : 1
-        Path { path in
-            path.move(to: .zero)
-            path.addLine(to: CGPoint(x: 100, y: 0))
+        if let (from, to) = points {
+            Path { path in
+                path.move(to: from)
+                path.addLine(to: to)
+            }
+            .stroke(color, lineWidth: thickness)
+            .frame(
+                width: max(from.x, to.x, thickness),
+                height: max(from.y, to.y, thickness)
+            )
+        } else {
+            // As on Android: as tall as its stroke, or centred in the height
+            // it's given (`h-*`).
+            let hasHeight = (node.layout?.heightMode ?? SizeMode.wrap) != SizeMode.wrap
+            Rectangle()
+                .fill(color)
+                .frame(height: thickness)
+                .frame(maxHeight: hasHeight ? .infinity : thickness)
         }
-        .stroke(color, lineWidth: width)
+    }
+
+    /// nil without `from` and `to`. With only one of them, the other end is
+    /// the line's top left corner.
+    private var points: (from: CGPoint, to: CGPoint)? {
+        let props = node.props
+        guard props.has("from_x") || props.has("to_x") else { return nil }
+
+        func point(_ end: String) -> CGPoint {
+            CGPoint(
+                x: CGFloat(props.getFloat("\(end)_x", default: 0)),
+                y: CGFloat(props.getFloat("\(end)_y", default: 0))
+            )
+        }
+
+        return (point("from"), point("to"))
+    }
+
+    /// `border-*`, or the shared value bound to it, which core leaves to the
+    /// line. `dark:border-*` (and a `border-theme-*` token's dark value)
+    /// replaces it in dark mode.
+    private var color: Color {
+        let authored = node.style?.borderColor ?? 0
+        let darkBorder = colorScheme == .dark ? node.props.getColor("dark_border_color", default: 0) : 0
+        let borderArgb = SharedValueStore.shared.boundColor("border-color", in: node.props, initial: authored)
+            ?? (darkBorder != 0 ? darkBorder : authored)
+        return borderArgb != 0 ? Color(argb: borderArgb) : Color(uiColor: .separator)
+    }
+
+    /// PHP sends a `border-*` colour without a width (only `border-theme-*`
+    /// implies 1), which packs as 0. A line with no width is 1pt.
+    private var thickness: CGFloat {
+        let authored = CGFloat(node.style?.borderWidth ?? 0)
+        if let bound = SharedValueStore.shared.bound("border-width", in: node.props, initial: authored) {
+            return max(0, bound)
+        }
+        return authored > 0 ? authored : 1
     }
 }
 
