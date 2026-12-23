@@ -17,7 +17,8 @@ use Native\Mobile\Edge\Element;
  * it (`placement="bottom"`), and takes the other side when there isn't room.
  * iOS draws a system popover with its arrow; Android a raised Material
  * surface in a popup. A tap outside it, or back on Android, fires
- * `@dismiss`; PHP setting `visible` false never does.
+ * `@dismiss`; PHP setting `visible` false never does. It closes when its
+ * screen navigates away, as a sheet and a modal do.
  *
  * Model 3: the bubble's colour comes from `theme.surface`.
  */
@@ -33,6 +34,12 @@ class Popover extends Element
     public static function make(): static
     {
         return new static;
+    }
+
+    /** It floats over the whole window, so left open it would cover the next screen. */
+    public static function closesOnNavigation(): bool
+    {
+        return true;
     }
 
     public function applyAttributes(array $attrs): void
