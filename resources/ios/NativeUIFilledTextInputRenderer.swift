@@ -156,28 +156,28 @@ struct NativeUIFilledTextInputRenderer: View {
     }
 }
 
-// MARK: - Accessibility modifiers (conditional)
+// MARK: - Accessibility modifiers
+//
+// Always applied, and turned off when empty. An `if` around `content` would make SwiftUI build a new
+// field when a value appears or goes, such as an error message, and the new field has no focus.
 
 private struct A11yLabelModifier: ViewModifier {
     let label: String
     func body(content: Content) -> some View {
-        if label.isEmpty { content }
-        else { content.accessibilityLabel(label) }
+        content.accessibilityLabel(label, isEnabled: !label.isEmpty)
     }
 }
 
 private struct A11yHintModifier: ViewModifier {
     let hint: String
     func body(content: Content) -> some View {
-        if hint.isEmpty { content }
-        else { content.accessibilityHint(hint) }
+        content.accessibilityHint(hint, isEnabled: !hint.isEmpty)
     }
 }
 
 private struct A11yValueModifier: ViewModifier {
     let value: String
     func body(content: Content) -> some View {
-        if value.isEmpty { content }
-        else { content.accessibilityValue(value) }
+        content.accessibilityValue(value, isEnabled: !value.isEmpty)
     }
 }
