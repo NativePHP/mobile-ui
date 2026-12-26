@@ -13,25 +13,37 @@ import UIKit
 final class NativeUIPageReach: ObservableObject {
     /// How many windows of the page are drawn, one below the other.
     @Published private var windows = 1
-    /// The screen, as a page is made before it knows the size of its window.
-    /// A window is never larger, so a part may be too much but not too little.
+    /// The screen, as a page is made before it knows how tall its window is.
+    /// A window is never larger, so a part can have too much, never less.
     private let window = UIScreen.main.bounds.size
+    /// How far a part goes on past the window. A shadow, or a row that is
+    /// moved up, can be in sight when its own place is still below it.
+    private let margin: CGFloat = 64
     private var ruler: PageRuler?
     private var isWhole = false
     private var isGrowing = false
 
     /// The children of the scroll view, with the page as far as it is drawn now.
-    /// Once whole, it is always whole: only the first frames may leave out
-    /// what is further down. A view that opens elsewhere than at its top
-    /// has it whole at once, as it has to know where that place is.
+    /// Once whole it stays whole, as only the first frames may leave out what
+    /// is further down. A view that opens anywhere but at its top gets the
+    /// page whole at once, as it has to know where that place is on it.
     func part(of children: [NativeUINode], inParts: Bool) -> [NativeUINode] {
         if inParts, !isWhole, let page = children.first, page.canBeCut() {
             if ruler?.page !== page { ruler = PageRuler(page: page, width: window.width) }
 
-            let height = window.height * CGFloat(windows)
+            let height = window.height * CGFloat(windows) + margin + page.pullUp
 
             if let ruler, ruler.leastHeight(of: page) > height {
-                return [ruler.cut(page, to: height)] + children.dropFirst()
+                let part = ruler.cut(page, to: height)
+
+                if part !== page {
+                    // Every part but the first asks for the next one. So the page of
+                    // a screen that SwiftUI leaves alone stops growing there, and
+                    // goes on in parts from there when SwiftUI draws it again.
+                    if windows > 1 { grow() }
+
+                    return [part] + children.dropFirst()
+                }
             }
         }
 
@@ -42,8 +54,8 @@ final class NativeUIPageReach: ObservableObject {
         return children
     }
 
-    /// Draws the next part each time the run loop comes round, until the
-    /// page is whole. A tap or a scroll is handled between two parts.
+    /// Draws the next part when the run loop comes round, as long as the
+    /// page isn't whole. A tap or a scroll gets handled between them.
     func grow(after delay: TimeInterval = 0) {
         guard !isWhole, !isGrowing else { return }
 
@@ -69,7 +81,6 @@ final class NativeUIPageReach: ObservableObject {
         // SwiftUI lays out all of the page again for each part. With parts that
         // grow, a page of a hundred windows takes only about twenty of them.
         windows += max(1, windows / 4)
-        grow()
     }
 
     /// Whether a screen is making way for another one, in a navigation
@@ -92,8 +103,8 @@ final class NativeUIPageReach: ObservableObject {
 /// Works out how much of a page fits in a height without drawing it.
 ///
 /// It goes by the least height a node can have: one line of a text,
-/// the tallest child of a row, all children of a column. Others
-/// count for the height they were given, or else for nothing.
+/// the tallest child of a row, every child of a column. The rest
+/// counts for the height it was given, or otherwise for none.
 /// A part may have more than it was asked for, never less.
 @MainActor
 private final class PageRuler {
@@ -111,9 +122,13 @@ private final class PageRuler {
     /// line, like a modal, can be in sight from anywhere and stays.
     func cut(_ node: NativeUINode, to height: CGFloat) -> NativeUINode {
         let gap = node.gap
-        // A child with a negative margin starts higher up than where the one before
-        // it ends, and the last line of a row that wraps has to be a full one.
-        var remaining = height + (node.children.map(\.pullUp).max() ?? 0)
+        // SwiftUI bends a corner over a little more than one and a half times
+        // its radius. With double that below the window, every corner that
+        // is in sight is just as round as it will be on the whole node.
+        var remaining = height + 3.1 * min(node.cornerRadius, width / 2)
+        // A child that is moved up starts higher than where the one before it ends.
+        remaining += node.children.map(\.pullUp).max() ?? 0
+        // The last line of a row that wraps has to be a full one.
         if node.wraps { remaining += tallestChild(of: node) + gap }
 
         for (index, child) in node.children.enumerated() where child.takesRoom {
@@ -122,7 +137,12 @@ private final class PageRuler {
 
             if least * share >= remaining {
                 let last = !node.wraps && child.canBeCut(in: node) ? cut(child, to: remaining) : child
-                let outOfLine = node.children[(index + 1)...].filter { !$0.isInLine }
+                let rest = node.children[(index + 1)...]
+                let outOfLine = rest.filter { !$0.isInLine }
+
+                // Nothing of it is left out.
+                if last === child, outOfLine.count == rest.count { return node }
+
                 let part = node.copy(children: node.children.prefix(index) + [last] + outOfLine)
 
                 // The host gives a node with a field in it other views than one
@@ -159,7 +179,8 @@ private final class PageRuler {
             // Dynamic Type draws text down to four fifths of its size.
             return CGFloat(min(size, darkSize) * node.props.getFloat("min_scale", default: 1)) * 0.8
         case "stack":
-            return tallestChild(of: node)
+            // A stack leaves out the margins of its children.
+            return node.children.filter(\.takesRoom).map { $0.innerHeight(around: leastHeightOfContent(of: $0)) }.max() ?? 0
         case "row", "column", "pressable":
             guard !node.isRow || node.wraps else { return tallestChild(of: node) }
 
@@ -185,7 +206,7 @@ private final class PageRuler {
         let gap = node.gap
         var taken: CGFloat = 0
 
-        if let box = child.layout, box.widthMode == SizeMode.fixed {
+        if let box = child.layout, box.widthMode == SizeMode.fixed, !child.props.has("width_sv") {
             taken = max(0, max(CGFloat(box.width), CGFloat(box.minWidth)) + CGFloat(box.marginLeft + box.marginRight))
         }
 
@@ -195,15 +216,21 @@ private final class PageRuler {
 
 private extension NativeUINode {
     /// Types that show somewhere else than at their place in the line.
-    static let presentedTypes: Set<String> = ["modal", "bottom_sheet", "popover", "sheet_pane", "top_bar_action"]
+    static let presentedTypes: Set<String> = ["modal", "bottom_sheet", "popover", "sheet_pane", "emoji_picker", "top_bar_action"]
 
     /// Props that bind a height to a shared value, which can be any height.
-    static let boundHeights = ["height_sv", "padding-top_sv", "padding-bottom_sv", "font_size_sv"]
+    static let boundHeights = [
+        "height_sv", "padding-top_sv", "padding-bottom_sv", "margin-top_sv", "margin-bottom_sv", "font_size_sv",
+    ]
+
+    static let corners = ["radius_tl", "radius_tr", "radius_br", "radius_bl"]
 
     /// Props that make a node look different as it gets taller.
     /// The translations only move it, so they are not in it.
-    static let heightDependentProps = ["gradient_stops", "dark_gradient_stops", "enter", "exit", "animate_layout"]
-        + NodeAnimationModifier.transforms.filter { !$0.prop.hasPrefix("translate") }.flatMap { [$0.prop, $0.binding] }
+    static let heightDependentProps = [
+        "gradient_stops", "border_style", "border-radius_sv", "enter", "exit", "animate_layout", "measure_height",
+        "glass", "blur", "blur_sv", "glow_radius", "glow_radius_sv",
+    ] + corners.map { "\($0)_sv" } + NodeAnimationModifier.transforms.filter { !$0.prop.hasPrefix("translate") }.flatMap { [$0.prop, $0.binding] }
 
     /// Whether what is drawn of it stays in place when the rest comes in:
     /// it is as tall as what is in it, and no child can make it wider.
@@ -216,6 +243,7 @@ private extension NativeUINode {
         return layout.heightMode == SizeMode.wrap && layout.minHeight == 0
             && !isWiderForItsContent
             && !Self.heightDependentProps.contains(where: props.has)
+            && !children.contains(where: \.hangsFromTheEnd)
             && (wraps || !children.contains(where: \.sharesTheHeight))
     }
 
@@ -227,17 +255,37 @@ private extension NativeUINode {
         return align == AlignItems.unset || align == AlignItems.stretch
     }
 
+    /// Whether it takes what is left of the height of its column. How much
+    /// that is goes by all that is in it, also by what is further down.
     private var sharesTheHeight: Bool {
-        isInLine && (layout?.sharesTheHeight == true || variants.contains { $0.layout?.sharesTheHeight == true })
+        isInLine && hasLayout { $0.flexGrow > 0 || $0.heightMode == SizeMode.fill || $0.heightMode == SizeMode.percent }
+    }
+
+    /// Whether it is placed from the end of the node that it is in.
+    /// PHP sends `bottom-0` as -0.0, as a 0 stands for no class.
+    private var hangsFromTheEnd: Bool {
+        hasLayout { $0.positionType == PositionType.absolute && ($0.positionBottom != 0 || $0.positionBottom.sign == .minus) }
+    }
+
+    /// Whether its layout is like that at one width of the window or more.
+    private func hasLayout(where isSo: (NodeLayout) -> Bool) -> Bool {
+        layout.map(isSo) == true || variants.contains { $0.layout.map(isSo) == true }
     }
 
     /// Whether it takes a place in its line for certain, at every width.
     var takesRoom: Bool {
         variants.isEmpty && isInLine && layout?.display != Display.none && (layout?.aspectRatio ?? 0) == 0
-            && !Self.boundHeights.contains(where: props.has)
+            && layout?.heightMode != SizeMode.percent && !Self.boundHeights.contains(where: props.has)
     }
 
-    var pullUp: CGFloat { max(0, -CGFloat(layout?.marginTop ?? 0)) }
+    /// The largest of its corners.
+    var cornerRadius: CGFloat {
+        CGFloat(Self.corners.reduce(style?.borderRadius ?? 0) { max($0, props.getFloat($1)) })
+    }
+
+    /// How far it was moved up, by its margin and by a translation. PHP sends
+    /// the value of a bound translation along, so that one counts as well.
+    var pullUp: CGFloat { max(0, -CGFloat(layout?.marginTop ?? 0)) + max(0, -CGFloat(props.getFloat("translate-y"))) }
 
     var isInLine: Bool { layout?.positionType != PositionType.absolute && !Self.presentedTypes.contains(type) }
 
@@ -245,21 +293,17 @@ private extension NativeUINode {
 
     var wraps: Bool { isRow && (layout?.flexWrap ?? 0) != 0 }
 
-    func outerHeight(around content: CGFloat) -> CGFloat {
+    func innerHeight(around content: CGFloat) -> CGFloat {
         guard let layout else { return content }
 
         var height = content + CGFloat(layout.paddingTop + layout.paddingBottom)
         if layout.heightMode == SizeMode.fixed { height = CGFloat(layout.height) }
         if layout.maxHeight > 0 { height = min(height, CGFloat(layout.maxHeight)) }
 
-        return max(0, max(height, CGFloat(layout.minHeight)) + CGFloat(layout.marginTop + layout.marginBottom))
+        return max(height, CGFloat(layout.minHeight))
     }
-}
 
-private extension NodeLayout {
-    /// Whether it takes what is left of the height of its column. How much
-    /// that is goes by all that is in it, also by what is further down.
-    var sharesTheHeight: Bool {
-        flexGrow > 0 || heightMode == SizeMode.fill || heightMode == SizeMode.percent
+    func outerHeight(around content: CGFloat) -> CGFloat {
+        max(0, innerHeight(around: content) + CGFloat((layout?.marginTop ?? 0) + (layout?.marginBottom ?? 0)))
     }
 }

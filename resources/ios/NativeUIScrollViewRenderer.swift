@@ -188,10 +188,14 @@ struct NativeUIScrollViewRenderer: View {
         // content, unlike `.defaultScrollAnchor` which is iOS 17+ and flaky
         // with LazyVStack. `messageSignal` is a recursive descendant count so
         // it changes even when messages sit inside a wrapping <column>.
+        //
+        // A shared value can only put the view where there is a page already.
+        let opensAtTop = !stickBottom && autoScrollRequest == nil && node.props.getInt("scroll_y") == 0
+
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: showsIndicators) {
                 LazyVStack(alignment: .leading, spacing: spacing) {
-                    ForEach(reach.part(of: node.children, inParts: !stickBottom && autoScrollRequest == nil)) { child in
+                    ForEach(reach.part(of: node.children, inParts: opensAtTop)) { child in
                         NodeView(node: child)
                             .equatable()
                             .frame(maxWidth: .infinity, alignment: .leading)
