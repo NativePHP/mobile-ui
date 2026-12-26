@@ -40,6 +40,9 @@ struct NativeUIScrollViewRenderer: View {
     /// clear of the home indicator (see `homeIndicatorClearance`).
     @State private var keyboardShown: Bool = false
 
+    /// How much of the page is drawn, as a long one comes in parts.
+    @StateObject private var reach = NativeUIPageReach()
+
     var body: some View {
         let horizontal = node.props.getBool("horizontal")
         let showsIndicators = node.props.getBool("shows_indicators", default: true)
@@ -188,7 +191,7 @@ struct NativeUIScrollViewRenderer: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: showsIndicators) {
                 LazyVStack(alignment: .leading, spacing: spacing) {
-                    ForEach(node.children) { child in
+                    ForEach(reach.part(of: node.children, inParts: !stickBottom && autoScrollRequest == nil)) { child in
                         NodeView(node: child)
                             .equatable()
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -323,6 +326,7 @@ struct NativeUIScrollViewRenderer: View {
             .onChange(of: autoScrollTrigger) { _, _ in
                 applyAutoScroll(proxy: proxy, anchor: .top, animated: true)
             }
+            .onAppear { reach.grow() }
             // The keyboard resizes the scroll viewport in BOTH directions —
             // it shrinks on the way in (the screen shifts up for keyboard
             // avoidance) and grows back on the way out. Re-pin on each, so
