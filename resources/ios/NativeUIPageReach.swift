@@ -66,7 +66,22 @@ final class NativeUIPageReach: ObservableObject {
         }
 
         // The common modes keep it going while a finger scrolls the page.
-        RunLoop.main.add(timer, forMode: .common)
+        let start = { RunLoop.main.add(timer, forMode: .common) }
+
+        if windows == 1 { Self.afterFrame(start) } else { start() }
+    }
+
+    /// Runs the closure once the frame that is being made has been sent off.
+    /// Core Animation sends it as the loop goes to sleep, and `.max` runs
+    /// after it. A timer alone can be earlier and make the frame late.
+    private static func afterFrame(_ run: @escaping () -> Void) {
+        let loop = CFRunLoopGetMain()
+        let beforeSleep = CFRunLoopActivity.beforeWaiting.rawValue
+        let observer = CFRunLoopObserverCreateWithHandler(nil, beforeSleep, false, .max) { _, _ in run() }
+
+        CFRunLoopAddObserver(loop, observer, .commonModes)
+        // The loop may be going to sleep already, so it has to come round again.
+        CFRunLoopWakeUp(loop)
     }
 
     private func drawMore() {
@@ -79,8 +94,8 @@ final class NativeUIPageReach: ObservableObject {
         if Self.isScreenMoving, RunLoop.main.currentMode != .tracking { return grow(after: 0.05) }
 
         // SwiftUI lays out all of the page again for each part. With parts that
-        // grow, a page of a hundred windows takes only about twenty of them.
-        windows += max(1, windows / 4)
+        // grow, a page of a hundred windows takes only some sixteen of them.
+        windows += max(2, windows / 4)
     }
 
     /// Whether a screen is making way for another one, in a navigation

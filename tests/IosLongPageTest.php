@@ -13,8 +13,14 @@ it('opens a long page with what fits the window and grows it from there', functi
 
     expect(iosPageReach())
         ->toContain('if inParts, !isWhole, let page = children.first, page.canBeCut() {')
-        ->toContain('windows += max(1, windows / 4)')
+        ->toContain('windows += max(2, windows / 4)')
         ->toContain('if windows > 1 { grow() }');
+});
+
+it('waits with the second part of a page until the first is on the screen', function () {
+    expect(iosPageReach())
+        ->toContain('if windows == 1 { Self.afterFrame(start) } else { start() }')
+        ->toContain('CFRunLoopActivity.beforeWaiting.rawValue', '(nil, beforeSleep, false, .max)', 'CFRunLoopWakeUp(loop)');
 });
 
 it('waits with the rest of a page until its screen stands still', function () {
